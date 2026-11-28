@@ -54,14 +54,29 @@ namespace CerGucuSimulasyonu.Services
             Dictionary<TrafoMerkezi, double> SubstationCurrents);
 
         private readonly SimulationData _data;
-        private readonly IReadOnlySet<string> _outOfServiceSubstations;
+        private readonly HashSet<string> _outOfServiceSubstations;
         private readonly Random _rand = new();
         private readonly Dictionary<TrafoMerkezi, double> _over150PercentLoadSeconds = new();
         private readonly Dictionary<TrafoMerkezi, double> _over300PercentLoadSeconds = new();
         private readonly Dictionary<TrafoMerkezi, double> _dcBusVoltagesV = new();
+        private readonly Dictionary<TrafoMerkezi, double> _overContinuousCurrentSeconds = new();
+        private readonly Dictionary<TrafoMerkezi, double> _overHighCurrentSeconds = new();
+        private readonly Dictionary<TrafoMerkezi, double> _reverseCurrentSeconds = new();
+        private readonly Dictionary<TrafoMerkezi, double> _undervoltageSeconds = new();
+        private readonly Dictionary<TrafoMerkezi, double> _previousCurrents = new();
+        private readonly List<BreakerTripEvent> _breakerTrips = new();
+
+        public IReadOnlyList<BreakerTripEvent> BreakerTrips => _breakerTrips;
+        public event Action<BreakerTripEvent>? BreakerTripped;
 
         private double _simTotalElapsed = 0;
         private const double MaximumElectricalStepSeconds = 0.05;
+
+        public static double SafeRound(double value, int decimals = 1)
+        {
+            double rounded = Math.Round(value, decimals);
+            return Math.Abs(rounded) < 1e-9 ? 0.0 : rounded;
+        }
 
         public void ResetTime()
         {
@@ -69,6 +84,40 @@ namespace CerGucuSimulasyonu.Services
             _over150PercentLoadSeconds.Clear();
             _over300PercentLoadSeconds.Clear();
             _dcBusVoltagesV.Clear();
+            _overContinuousCurrentSeconds.Clear();
+            _overHighCurrentSeconds.Clear();
+            _reverseCurrentSeconds.Clear();
+            _undervoltageSeconds.Clear();
+            _previousCurrents.Clear();
+            _breakerTrips.Clear();
+        }
+
+        /// <summary>
+        /// Re-closes a tripped DC breaker so the substation can feed the line again.
+        /// </summary>
+        public void RecloseBreaker(string substationName)
+        {
+            var substation = _data.TrafoMerkezleri.FirstOrDefault(
+                s => string.Equals(s.Ad, substationName, StringComparison.OrdinalIgnoreCase));
+            if (substation is null)
+            {
+                return;
+            }
+
+            _outOfServiceSubstations.Remove(substation.Ad);
+            _overContinuousCurrentSeconds[substation] = 0;
+            _overHighCurrentSeconds[substation] = 0;
+            _reverseCurrentSeconds[substation] = 0;
+            _undervoltageSeconds[substation] = 0;
+            _previousCurrents.Remove(substation);
+
+            substation.DcKesiciAcik = false;
+            substation.DcKesiciAcmaNedeni = "";
+            substation.DcKesiciAcmaZamaniS = 0;
+            substation.Durum = "BOŞTA";
+            substation.IsOutOfSpec = false;
+            substation.NeedsLimitReview = false;
+            substation.LimitStatus = "UYGUN";
         }
 
         public RailwaySimulationEngine(
@@ -76,8 +125,9 @@ namespace CerGucuSimulasyonu.Services
             IReadOnlySet<string>? outOfServiceSubstations = null)
         {
             _data = data;
-            _outOfServiceSubstations = outOfServiceSubstations ??
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _outOfServiceSubstations = outOfServiceSubstations != null
+                ? new HashSet<string>(outOfServiceSubstations, StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -451,15 +501,17 @@ namespace CerGucuSimulasyonu.Services
                     flow.TractionPowerKw,
                     flow.RegenerativePowerKw);
                 double signedTractionCurrent = SimulationFormulas.CurrentA(signedTractionPower, voltage);
+                double realRegenCurrentA = voltage > 0 ? (flow.RegenerativePowerKw * 1000.0 / voltage) : 0.0;
 
-                train.KatenerGerilimiV = Math.Round(voltage, 1);
-                train.AnlikCekisKuvvetiKn = flow.TractionEffortKn;
-                train.AnlikRejeneratifFrenKuvvetiKn = flow.RegenerativeEffortKn;
-                train.AnlikMekanikFrenKuvvetiKn = flow.MechanicalBrakeEffortKn;
-                train.CekilenGucKw = Math.Round(signedTractionPower, 1);
-                train.CekilenAkimA = Math.Round(signedTractionCurrent, 1);
-                train.AnlikPantografGucuKw = Math.Round(flow.NetPowerKw, 1);
-                train.AnlikPantografAkimiA = Math.Round(pantographCurrent, 1);
+                train.KatenerGerilimiV = SafeRound(voltage, 1);
+                train.AnlikCekisKuvvetiKn = SafeRound(flow.TractionEffortKn, 1);
+                train.AnlikRejeneratifFrenKuvvetiKn = SafeRound(flow.RegenerativeEffortKn, 1);
+                train.AnlikMekanikFrenKuvvetiKn = SafeRound(flow.MechanicalBrakeEffortKn, 1);
+                train.CekilenGucKw = SafeRound(signedTractionPower, 1);
+                train.CekilenAkimA = SafeRound(signedTractionCurrent, 1);
+                train.AnlikPantografGucuKw = SafeRound(flow.NetPowerKw, 1);
+                train.AnlikPantografAkimiA = SafeRound(pantographCurrent, 1);
+                train.AnlikRejeneratifAkimiA = SafeRound(realRegenCurrentA, 1);
                 train.EnYakinTrafo = state.Feeds
                     .OrderByDescending(feed => feed.Weight)
                     .FirstOrDefault()
@@ -483,7 +535,7 @@ namespace CerGucuSimulasyonu.Services
 
             UpdateCatenarySectionMetrics();
 
-            // 3. Publish transformer output using the solved current and voltage.
+            // 3. Publish transformer output using the solved current and voltage, and verify DC Breaker protection limits.
             foreach (var substation in _data.TrafoMerkezleri)
             {
                 if (_outOfServiceSubstations.Contains(substation.Ad))
@@ -505,10 +557,20 @@ namespace CerGucuSimulasyonu.Services
                     substation.TrafoYuklenmeYuzdesi = 0;
                     substation.AnlikDogrultucuKaybiKw = 0;
                     substation.AnlikTrafoKaybiKw = 0;
-                    substation.Durum = "DEVRE DIŞI";
-                    substation.IsOutOfSpec = false;
-                    substation.NeedsLimitReview = false;
-                    substation.LimitStatus = "DEVRE DIŞI";
+                    if (!substation.DcKesiciAcik)
+                    {
+                        substation.Durum = "DEVRE DIŞI";
+                        substation.IsOutOfSpec = false;
+                        substation.NeedsLimitReview = false;
+                        substation.LimitStatus = "DEVRE DIŞI";
+                    }
+                    else
+                    {
+                        substation.Durum = "DC KESİCİ AÇILDI";
+                        substation.IsOutOfSpec = true;
+                        substation.NeedsLimitReview = true;
+                        substation.LimitStatus = "DC KESİCİ AÇIK";
+                    }
                     _over150PercentLoadSeconds[substation] = 0;
                     _over300PercentLoadSeconds[substation] = 0;
                     continue;
@@ -577,29 +639,29 @@ namespace CerGucuSimulasyonu.Services
                     ratedTransformerPowerKva);
                 double maximumEquipmentLoadPercent = Math.Max(rectifierLoadPercent, transformerLoadPercent);
 
-                substation.AnlikGucKw = Math.Round(powerKw, 1);
+                substation.AnlikGucKw = SafeRound(powerKw, 1);
                 substation.BeslenenTrenSayisi = fedCount;
-                substation.AnlikAkimA = Math.Round(current, 1);
-                substation.AnlikGerilimV = Math.Round(voltage, 1);
-                substation.AnlikDogrultucuGucKw = Math.Round(rectifierOutputPowerKw, 1);
-                substation.AnlikDogrultucuAkimiA = Math.Round(rectifierOutputCurrentA, 1);
-                substation.AnlikKopruDogrultucuGucuKw = Math.Round(bridgePowerKw, 1);
-                substation.AnlikKopruDogrultucuAkimiA = Math.Round(bridgeCurrentA, 1);
+                substation.AnlikAkimA = SafeRound(current, 1);
+                substation.AnlikGerilimV = SafeRound(voltage, 1);
+                substation.AnlikDogrultucuGucKw = SafeRound(rectifierOutputPowerKw, 1);
+                substation.AnlikDogrultucuAkimiA = SafeRound(rectifierOutputCurrentA, 1);
+                substation.AnlikKopruDogrultucuGucuKw = SafeRound(bridgePowerKw, 1);
+                substation.AnlikKopruDogrultucuAkimiA = SafeRound(bridgeCurrentA, 1);
                 substation.AnlikDcDalgalanmaFrekansiHz =
                     SimulationFormulas.TwelvePulseRippleFrequencyHz(
                         _data.CerKatener.AcFrekansiHz);
-                substation.AnlikRejeneratifDcGucKw = Math.Round(regenerativeDcPowerKw, 1);
-                substation.AnlikAcGucKw = Math.Round(acInputPowerKw, 1);
-                substation.AnlikAcGorunurGucKva = Math.Round(acApparentPowerKva, 1);
-                substation.AnlikAcAkimiA = Math.Round(acInputCurrentA, 1);
-                substation.TrafoYuklenmeYuzdesi = Math.Round(transformerLoadPercent, 1);
-                substation.AnlikDogrultucuKaybiKw = Math.Round(
+                substation.AnlikRejeneratifDcGucKw = SafeRound(regenerativeDcPowerKw, 1);
+                substation.AnlikAcGucKw = SafeRound(acInputPowerKw, 1);
+                substation.AnlikAcGorunurGucKva = SafeRound(acApparentPowerKva, 1);
+                substation.AnlikAcAkimiA = SafeRound(acInputCurrentA, 1);
+                substation.TrafoYuklenmeYuzdesi = SafeRound(transformerLoadPercent, 1);
+                substation.AnlikDogrultucuKaybiKw = SafeRound(
                     Math.Max(0, rectifierInputPowerKw - rectifierOutputPowerKw),
                     1);
-                substation.AnlikTrafoKaybiKw = Math.Round(
+                substation.AnlikTrafoKaybiKw = SafeRound(
                     Math.Max(0, acInputPowerKw - rectifierInputPowerKw),
                     1);
-                substation.YuklenmeYuzdesi = Math.Round(rectifierLoadPercent, 1);
+                substation.YuklenmeYuzdesi = SafeRound(rectifierLoadPercent, 1);
                 UpdateSubstationLimitStatus(
                     substation,
                     voltage,
@@ -616,6 +678,201 @@ namespace CerGucuSimulasyonu.Services
                     _ when maximumEquipmentLoadPercent > 5 => "NORMAL",
                     _ => "BOŞTA"
                 };
+
+                // --- DC KESİCİ KORUMA KONTROLÜ (DC Feeder Breaker Protection) ---
+                var cerKatener = _data.CerKatener;
+                double continuousCurrentLimit = double.IsFinite(cerKatener.DcKesiciSurekliAkimiA) && cerKatener.DcKesiciSurekliAkimiA > 0
+                    ? cerKatener.DcKesiciSurekliAkimiA
+                    : 2000.0;
+                double continuousDelay = double.IsFinite(cerKatener.DcKesiciSurekliAkımGecikmesiS) && cerKatener.DcKesiciSurekliAkımGecikmesiS >= 0
+                    ? cerKatener.DcKesiciSurekliAkımGecikmesiS
+                    : 10.0;
+                double highCurrentLimit = double.IsFinite(cerKatener.DcKesiciYuksekAkimiA) && cerKatener.DcKesiciYuksekAkimiA > 0
+                    ? cerKatener.DcKesiciYuksekAkimiA
+                    : 3000.0;
+                double highDelay = double.IsFinite(cerKatener.DcKesiciYuksekAkimGecikmesiS) && cerKatener.DcKesiciYuksekAkimGecikmesiS >= 0
+                    ? cerKatener.DcKesiciYuksekAkimGecikmesiS
+                    : 1.0;
+                double instantCurrentLimit = double.IsFinite(cerKatener.DcKesiciAniAcmaAkimiA) && cerKatener.DcKesiciAniAcmaAkimiA > 0
+                    ? cerKatener.DcKesiciAniAcmaAkimiA
+                    : 6000.0;
+                double reverseCurrentLimit = double.IsFinite(cerKatener.DcKesiciTersAkimiA) && cerKatener.DcKesiciTersAkimiA > 0
+                    ? cerKatener.DcKesiciTersAkimiA
+                    : 800.0;
+                double reverseDelay = double.IsFinite(cerKatener.DcKesiciTersAkimGecikmesiS) && cerKatener.DcKesiciTersAkimGecikmesiS >= 0
+                    ? cerKatener.DcKesiciTersAkimGecikmesiS
+                    : 0.5;
+                double undervoltageLimit = double.IsFinite(cerKatener.DcKesiciDusukGerilimV) && cerKatener.DcKesiciDusukGerilimV > 0
+                    ? cerKatener.DcKesiciDusukGerilimV
+                    : 750.0;
+                double undervoltageDelay = double.IsFinite(cerKatener.DcKesiciDusukGerilimGecikmesiS) && cerKatener.DcKesiciDusukGerilimGecikmesiS >= 0
+                    ? cerKatener.DcKesiciDusukGerilimGecikmesiS
+                    : 2.0;
+                double diDtLimit = double.IsFinite(cerKatener.DcKesiciDiDtSiniriAps) && cerKatener.DcKesiciDiDtSiniriAps > 0
+                    ? cerKatener.DcKesiciDiDtSiniriAps
+                    : 15000.0;
+
+                // Hem net fider akımını hem de doğrultucu çıkış akımını izleyerek tutarsızlıkları önle
+                double forwardCurrent = Math.Max(current, rectifierOutputCurrentA);
+                double tripMeasuredCurrent = forwardCurrent;
+
+                bool breakerTripped = false;
+                string tripReason = "";
+                string limitDescription = "";
+
+                // 1. Ani Aşırı Akım / Kısa Devre Koruması (Instantaneous Overcurrent)
+                if (forwardCurrent >= instantCurrentLimit)
+                {
+                    breakerTripped = true;
+                    tripMeasuredCurrent = forwardCurrent;
+                    tripReason = $"Ani Aşırı Akım / Kısa Devre Koruması Açtı: Akım ({forwardCurrent:0.0} A) >= Sınır ({instantCurrentLimit:0} A) [Anlık Tepe]";
+                    limitDescription = $"{instantCurrentLimit:0} A (Anlık)";
+                }
+
+                // 2. di/dt Akım Eğim Koruması (Rate of Rise Protection)
+                if (!breakerTripped && _previousCurrents.TryGetValue(substation, out double prevCurrent) && dt > 0)
+                {
+                    double diDt = (forwardCurrent - prevCurrent) / dt;
+                    if (diDt >= diDtLimit && forwardCurrent > continuousCurrentLimit)
+                    {
+                        breakerTripped = true;
+                        tripMeasuredCurrent = forwardCurrent;
+                        tripReason = $"di/dt Eğim Koruması Açtı: Akım Değişim Hızı ({diDt:0.0} A/s) >= Sınır ({diDtLimit:0} A/s) [Hat Arızası]";
+                        limitDescription = $"{diDtLimit:0} A/s";
+                    }
+                }
+                _previousCurrents[substation] = forwardCurrent;
+
+                // 3. Yüksek Aşırı Akım Koruması (High Overcurrent with Time Delay)
+                if (!breakerTripped)
+                {
+                    if (forwardCurrent >= highCurrentLimit)
+                    {
+                        double time = _overHighCurrentSeconds.GetValueOrDefault(substation) + dt;
+                        _overHighCurrentSeconds[substation] = time;
+                        if (time >= highDelay)
+                        {
+                            breakerTripped = true;
+                            tripMeasuredCurrent = forwardCurrent;
+                            tripReason = $"Yüksek Aşırı Akım Koruması Açtı: Akım ({forwardCurrent:0.0} A) >= Sınır ({highCurrentLimit:0} A), {time:0.0} s süreyle (Gecikme: {highDelay:0.0} s)";
+                            limitDescription = $"{highCurrentLimit:0} A ({highDelay:0.0} s)";
+                        }
+                    }
+                    else
+                    {
+                        _overHighCurrentSeconds[substation] = 0;
+                    }
+                }
+
+                // 4. Sürekli Aşırı Akım Koruması (Continuous Thermal Overcurrent with Time Delay)
+                if (!breakerTripped)
+                {
+                    if (forwardCurrent >= continuousCurrentLimit)
+                    {
+                        double time = _overContinuousCurrentSeconds.GetValueOrDefault(substation) + dt;
+                        _overContinuousCurrentSeconds[substation] = time;
+                        if (time >= continuousDelay)
+                        {
+                            breakerTripped = true;
+                            tripMeasuredCurrent = forwardCurrent;
+                            tripReason = $"Sürekli Aşırı Akım Koruması Açtı: Akım ({forwardCurrent:0.0} A) >= Sınır ({continuousCurrentLimit:0} A), {time:0.0} s süreyle (Gecikme: {continuousDelay:0.0} s)";
+                            limitDescription = $"{continuousCurrentLimit:0} A ({continuousDelay:0.0} s)";
+                        }
+                    }
+                    else
+                    {
+                        _overContinuousCurrentSeconds[substation] = Math.Max(0, _overContinuousCurrentSeconds.GetValueOrDefault(substation) - dt);
+                    }
+                }
+
+                // 5. Ters Akım Koruması (Reverse Current Protection)
+                if (!breakerTripped)
+                {
+                    if (current <= -reverseCurrentLimit)
+                    {
+                        double time = _reverseCurrentSeconds.GetValueOrDefault(substation) + dt;
+                        _reverseCurrentSeconds[substation] = time;
+                        if (time >= reverseDelay)
+                        {
+                            breakerTripped = true;
+                            tripMeasuredCurrent = current;
+                            tripReason = $"Ters Akım Koruması Açtı: Doğrultucuya Dönen Ters Akım ({Math.Abs(current):0.0} A) >= Sınır ({reverseCurrentLimit:0} A), {time:0.0} s süreyle (Gecikme: {reverseDelay:0.0} s)";
+                            limitDescription = $"-{reverseCurrentLimit:0} A ({reverseDelay:0.0} s)";
+                        }
+                    }
+                    else
+                    {
+                        _reverseCurrentSeconds[substation] = 0;
+                    }
+                }
+
+                // 6. Düşük Bara Gerilimi Koruması (Undervoltage Protection under load)
+                if (!breakerTripped)
+                {
+                    if (voltage <= undervoltageLimit && forwardCurrent > 50)
+                    {
+                        double time = _undervoltageSeconds.GetValueOrDefault(substation) + dt;
+                        _undervoltageSeconds[substation] = time;
+                        if (time >= undervoltageDelay)
+                        {
+                            breakerTripped = true;
+                            tripMeasuredCurrent = forwardCurrent;
+                            tripReason = $"Düşük Bara Gerilimi Koruması Açtı: Gerilim ({voltage:0.0} V) <= Sınır ({undervoltageLimit:0} V), {time:0.0} s süreyle (Gecikme: {undervoltageDelay:0.0} s)";
+                            limitDescription = $"{undervoltageLimit:0} V ({undervoltageDelay:0.0} s)";
+                        }
+                    }
+                    else
+                    {
+                        _undervoltageSeconds[substation] = 0;
+                    }
+                }
+
+                if (breakerTripped)
+                {
+                    substation.DcKesiciAcik = true;
+                    substation.Durum = "DC KESİCİ AÇILDI";
+                    substation.DcKesiciAcmaNedeni = tripReason;
+                    substation.DcKesiciAcmaZamaniS = SafeRound(_simTotalElapsed, 1);
+                    substation.IsOutOfSpec = true;
+                    substation.NeedsLimitReview = true;
+                    substation.LimitStatus = "DC KESİCİ AÇIK";
+                    _outOfServiceSubstations.Add(substation.Ad);
+
+                    // Çıkış değerlerini güvenle sıfırla
+                    substation.AnlikGucKw = 0;
+                    substation.AnlikAkimA = 0;
+                    substation.AnlikGerilimV = 0;
+                    substation.BeslenenTrenSayisi = 0;
+                    substation.AnlikDogrultucuGucKw = 0;
+                    substation.AnlikDogrultucuAkimiA = 0;
+                    substation.AnlikKopruDogrultucuGucuKw = 0;
+                    substation.AnlikKopruDogrultucuAkimiA = 0;
+                    substation.AnlikDcDalgalanmaFrekansiHz = 0;
+                    substation.AnlikRejeneratifDcGucKw = 0;
+                    substation.AnlikAcGucKw = 0;
+                    substation.AnlikAcGorunurGucKva = 0;
+                    substation.AnlikAcAkimiA = 0;
+                    substation.TrafoYuklenmeYuzdesi = 0;
+                    substation.AnlikDogrultucuKaybiKw = 0;
+                    substation.AnlikTrafoKaybiKw = 0;
+                    substation.YuklenmeYuzdesi = 0;
+
+                    int currentSecond = (int)Math.Round(_simTotalElapsed);
+                    var tripEvent = new BreakerTripEvent(
+                        SequenceNumber: _breakerTrips.Count + 1,
+                        TimeSecond: currentSecond,
+                        TimeFormatted: TimeSpan.FromSeconds(_simTotalElapsed).ToString(@"hh\:mm\:ss"),
+                        SubstationName: substation.Ad,
+                        PositionM: substation.DilasKonumuH1,
+                        StationName: substation.Istasyon,
+                        TripReason: tripReason,
+                        CurrentA: SafeRound(tripMeasuredCurrent, 1),
+                        VoltageV: SafeRound(voltage, 1),
+                        LimitThreshold: limitDescription);
+
+                    _breakerTrips.Add(tripEvent);
+                    BreakerTripped?.Invoke(tripEvent);
+                }
             }
         }
 
@@ -1013,10 +1270,6 @@ namespace CerGucuSimulasyonu.Services
                     ? substation.DilasKonumuH2
                     : substation.DilasKonumuH1;
                 double distanceM = Math.Abs(substationPosition - train.Konum);
-                if (distanceM >= 3800)
-                {
-                    continue;
-                }
 
                 double transformerResistanceMilliOhm = substation.Direnc > 0
                     ? substation.Direnc

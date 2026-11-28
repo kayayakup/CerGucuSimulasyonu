@@ -217,4 +217,56 @@ public sealed class SimulationBehaviorTests
 
         Assert.Equal(ComplianceStatus.Review, evaluation.Status);
     }
+
+    [Fact]
+    public void SafeRoundNeverProducesNegativeZero()
+    {
+        double val1 = RailwaySimulationEngine.SafeRound(-0.0000001, 1);
+        double val2 = RailwaySimulationEngine.SafeRound(-0.04, 1);
+        Assert.Equal(0.0, val1);
+        Assert.Equal(0.0, val2);
+        Assert.False(double.IsNegative(val1));
+        Assert.False(double.IsNegative(val2));
+    }
+
+    [Fact]
+    public void EngineTripsBreakerAndRecordsTripDetailsWhenContinuousCurrentExceeded()
+    {
+        var data = new SimulationData { HatUzunlugu = 5000 };
+        var tm = new TrafoMerkezi { Ad = "TM-1", Istasyon = "Test İstasyonu", DilasKonumuH1 = 1000 };
+        data.TrafoMerkezleri.Add(tm);
+
+        // Kesici ayarlarını hızlı açılacak şekilde ayarla
+        data.CerKatener.DcKesiciSurekliAkimiA = 100;
+        data.CerKatener.DcKesiciSurekliAkimGecikmesiS = 0.5;
+
+        // Yüksek akım çeken tren
+        data.Trenler.Add(new TrenKonumu
+        {
+            Id = 1,
+            TrenAdi = "T1",
+            Konum = 1000,
+            HatTipi = "H1",
+            Yon = "ileri",
+            AnlikHiz = 20,
+            IsDispatched = true,
+            Durum = "HIZLANIYOR"
+        });
+
+        var engine = new RailwaySimulationEngine(data);
+        // 2 saniye ilerlet (gecikme 0.5 saniyeyi aşar)
+        for (int i = 0; i < 20; i++)
+        {
+            engine.AdvanceOneStep(0.1);
+        }
+
+        Assert.True(tm.DcKesiciAcik);
+        Assert.Equal("DC KESİCİ AÇILDI", tm.Durum);
+        Assert.NotEmpty(engine.BreakerTrips);
+
+        var trip = Assert.Single(engine.BreakerTrips);
+        Assert.Equal("TM-1", trip.SubstationName);
+        Assert.Equal("Test İstasyonu", trip.StationName);
+        Assert.Contains("Sürekli Aşırı Akım Koruması", trip.TripReason);
+    }
 }

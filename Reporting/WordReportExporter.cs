@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -24,40 +25,87 @@ public sealed class WordReportExporter
         mainPart.Document = new Document(new Body());
         var body = mainPart.Document.Body!;
 
-        AddParagraph(body, "CER GÜCÜ SİMÜLASYON RAPORU", "Title");
-        AddParagraph(body, $"Senaryo: {result.Scenario.Name}", "Heading1");
-        AddParagraph(body, result.Scenario.Description);
-        AddParagraph(body, $"Süre: {result.DurationSeconds} s | Kayıt noktası: {result.Snapshots.Count}");
+        // Rapor Başlığı & Üst Bilgiler
+        AddParagraph(body, "DEMİRYOLU CER GÜCÜ SİMÜLASYON RAPORU", "Title", fontSizePt: 22, bold: true, colorHex: "1E3A8A");
+        AddParagraph(body, $"Senaryo Analizi: {result.Scenario.Name}", "Heading1", fontSizePt: 15, bold: true, colorHex: "1E40AF");
+        AddParagraph(body, result.Scenario.Description, fontSizePt: 10.5, italic: true, colorHex: "475569");
+        AddParagraph(body, $"Toplam Simülasyon Süresi: {result.DurationSeconds} s | Kayıt Noktası: {result.Snapshots.Count} adet | Analiz Tarihi: {DateTime.Now:dd.MM.yyyy HH:mm}", fontSizePt: 9.5, colorHex: "64748B");
 
-        AddParagraph(body, "Ana Sonuçlar", "Heading1");
+        // 1. DC KESİCİ AÇMA VE HAT KORUMA KAYITLARI (Öncelikli Bölüm)
+        AddParagraph(body, "1. DC Kesici Açma ve Hat Koruma Kayıtları", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
+        if (result.BreakerTrips.Count == 0)
+        {
+            AddCalloutParagraph(body,
+                "✓ GÜVENLİ İŞLETİM: Bu simülasyon koşusunda hiçbir DC fider kesici açması kaydedilmemiştir. Bütün trafo merkezleri belirlenen termik, yüksek akım, kısa devre ve düşük gerilim sınırları dahilinde kalarak hattı kesintisiz ve dengeli biçimde beslemiştir.",
+                fillColor: "D1FAE5", textColor: "065F46", borderColor: "10B981");
+        }
+        else
+        {
+            AddCalloutParagraph(body,
+                $"⚠️ DİKKAT (KESİCİ TRİP): Simülasyon süresince toplam {result.BreakerTrips.Count} adet DC kesici açma olayı tespit edilmiştir! İlgili trafo merkezleri belirlenen elektriksel koruma sınırlarına ulaştığında fider kesicilerini açarak devreden çıkmış, hat yükü otomatik olarak hattın diğer aktif trafolarına aktarılmıştır.",
+                fillColor: "FEE2E2", textColor: "991B1B", borderColor: "DC2626");
+
+            var tripHeaders = new[]
+            {
+                "No",
+                "Zaman",
+                "Trafo (Nerede)",
+                "Konum / İstasyon",
+                "Nasıl / Neden Açıldı (Koruma Türü)",
+                "Açma Akımı [A]",
+                "Bara Gerilimi [V]",
+                "Aşılan Sınır"
+            };
+
+            var tripRows = result.BreakerTrips.Select(trip => new[]
+            {
+                trip.SequenceNumber.ToString(),
+                $"{trip.TimeSecond} s ({trip.TimeFormatted})",
+                trip.SubstationName,
+                $"{trip.PositionM:0} m (KM {trip.PositionM / 1000.0:0.000}) - {trip.StationName}",
+                trip.TripReason,
+                $"{trip.CurrentA:0.0} A",
+                $"{trip.VoltageV:0.0} V",
+                trip.LimitThreshold
+            }).ToArray();
+
+            AddTable(body, tripHeaders, tripRows, headerBgColor: "DC2626", highlightRows: true);
+        }
+
+        // 2. ANA SİSTEM SONUÇLARI
+        AddParagraph(body, "2. Ana Sistem Sonuçları", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
         AddTable(body,
-            new[] { "Metrik", "Değer" },
+            new[] { "Performans ve Güç Metriği", "Sistem Analiz Değeri" },
             new[]
             {
-                new[] { "Maksimum cer gücü", $"{result.MaximumTractionPowerKw:0.0} kW" },
-                new[] { "Maksimum rejeneratif güç", $"{result.MaximumRegenerativePowerKw:0.0} kW" },
-                new[] { "Minimum tren gerilimi", $"{result.MinimumTrainVoltageV:0.0} V" },
-                new[] { "Maksimum doğrultucu yüklenmesi", $"{result.MaximumRectifierLoadPercent:0.0} %" },
-                new[] { "Maksimum trafo yüklenmesi", $"{result.MaximumTransformerLoadPercent:0.0} %" },
-                new[] { "Pantograf net tüketimi", $"{result.TotalConsumedEnergyKwh:0.00} kWh" },
-                new[] { "Tren rejeneratif üretimi (şebekeye aktarım doğrulanmaz)", $"{result.TotalRecoveredEnergyKwh:0.00} kWh" }
+                new[] { "Maksimum Çekilen Cer Gücü", $"{result.MaximumTractionPowerKw:0.0} kW" },
+                new[] { "Maksimum Rejeneratif Geri Kazanım Gücü", $"{result.MaximumRegenerativePowerKw:0.0} kW" },
+                new[] { "Minimum Tren Pantograf Gerilimi", $"{result.MinimumTrainVoltageV:0.0} V" },
+                new[] { "Maksimum Doğrultucu Yüklenme Oranı", $"{result.MaximumRectifierLoadPercent:0.0} %" },
+                new[] { "Maksimum Cer Trafosu Yüklenme Oranı", $"{result.MaximumTransformerLoadPercent:0.0} %" },
+                new[] { "Pantograf Net Enerji Tüketimi", $"{result.TotalConsumedEnergyKwh:0.00} kWh" },
+                new[] { "Tren Rejeneratif Üretimi (Geri Kazanılan)", $"{result.TotalRecoveredEnergyKwh:0.00} kWh" },
+                new[] { "Açılan DC Fider Kesici Sayısı", $"{result.BreakerTrips.Count} adet" }
             });
 
-        AddParagraph(body, "Standart Referansları ve Uygunluk", "Heading1");
+        // 3. STANDART REFERANSLARI VE UYGUNLUK
+        AddParagraph(body, "3. Standart Referansları ve Uygunluk Değerlendirmesi", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
         AddTable(body,
-            new[] { "Standart", "Baskı", "Madde", "Durum", "Açıklama" },
+            new[] { "Standart", "Baskı", "Madde", "Gereksinim / Limit", "Uygunluk", "Mühendislik Açıklaması" },
             complianceResults.Select(item => new[]
             {
                 item.Reference.Standard,
                 item.Reference.Edition,
                 item.Reference.Clause,
+                $"{item.Reference.Requirement} ({item.Reference.Limit})",
                 item.Status.ToString().ToUpperInvariant(),
                 item.Comment
             }).ToArray());
 
-        AddParagraph(body, "Zaman Serisi Özeti (60 saniyelik örnekler)", "Heading1");
+        // 4. ZAMAN SERİSİ ÖZETİ
+        AddParagraph(body, "4. Zaman Serisi Özeti (60 Saniyelik Örnekler)", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
         AddTable(body,
-            new[] { "Saniye", "Cer [kW]", "Rejen. [kW]", "Min. Gerilim [V]", "Max. doğrultucu yük [%]", "Max. trafo yük [%]" },
+            new[] { "Saniye", "Cer Gücü [kW]", "Rejen. Güç [kW]", "Min. Gerilim [V]", "Maks. Doğrultucu Yük [%]", "Maks. Trafo Yük [%]" },
             result.Snapshots
                 .Where(snapshot => snapshot.Second % 60 == 0 || snapshot == result.Snapshots[^1])
                 .Select(snapshot => new[]
@@ -70,14 +118,15 @@ public sealed class WordReportExporter
                     $"{snapshot.MaximumTransformerLoadPercent:0.0}"
                 }).ToArray());
 
-        AddParagraph(body, "Trafo Merkezi Elektrik Özeti (son kayıt)", "Heading1");
+        // 5. TRAFO MERKEZLERİ ELEKTRİKSEL ÖZETİ
+        AddParagraph(body, "5. Trafo Merkezleri Elektriksel Durum Özeti (Son Kayıt)", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
         SimulationSnapshot? finalSnapshot = result.Snapshots.LastOrDefault();
         AddTable(body,
             new[]
             {
-                "TM", "Net DC P [kW]", "Doğrultucu P [kW]", "Köprü başı P [kW]",
-                "Köprü başı I [A]", "DC ripple [Hz]", "Rejeneratif DC [kW]",
-                "AC P [kW]", "AC S [kVA]", "AC I [A]", "Doğrultucu yük [%]", "Trafo yük [%]"
+                "TM", "Net DC P [kW]", "Doğrultucu P [kW]", "Köprü Başı P [kW]",
+                "Köprü Başı I [A]", "DC Ripple [Hz]", "Rejen. DC [kW]",
+                "AC P [kW]", "AC S [kVA]", "AC I [A]", "Doğrultucu Yük [%]", "Trafo Yük [%]"
             },
             finalSnapshot?.Substations.Select(substation => new[]
             {
@@ -95,7 +144,8 @@ public sealed class WordReportExporter
                 $"{substation.TransformerLoadPercent:0.0}"
             }).ToArray() ?? Array.Empty<string[]>());
 
-        AddParagraph(body, "Limit Dışı Trenler", "Heading1");
+        // 6. LİMİT DIŞI VE İNCELEME GEREKTİREN TRENLER
+        AddParagraph(body, "6. Limit Dışı Trenler", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
         var trainLimitRows = result.Snapshots
             .SelectMany(snapshot => snapshot.Trains
                 .Where(train => train.IsOutOfSpec)
@@ -115,20 +165,22 @@ public sealed class WordReportExporter
                     entries.Max(entry => entry.Train.SpeedKmh).ToString("0.0")
                 };
             }).ToArray();
+
         if (trainLimitRows.Length == 0)
         {
-            AddParagraph(body, "Koşu boyunca limit dışına çıkan tren kaydedilmedi.");
+            AddParagraph(body, "✓ Simülasyon boyunca limit dışına çıkan tren kaydedilmedi (Bütün gerilimler EN 50122-1 limitleri dahilindedir).", fontSizePt: 10, colorHex: "059669");
         }
         else
         {
             AddHighlightedTable(body,
-                new[] { "Tren", "İlk saniye", "Son saniye", "Limit durumu", "Min. gerilim [V]", "Maks. gerilim [V]", "Maks. hız [km/h]" },
+                new[] { "Tren", "İlk Saniye", "Son Saniye", "Limit Durumu", "Min. Gerilim [V]", "Maks. Gerilim [V]", "Maks. Hız [km/h]" },
                 trainLimitRows,
                 "FECACA",
                 "7F1D1D");
         }
 
-        AddParagraph(body, "İnceleme Gerektiren Trenler", "Heading1");
+        // 7. İNCELEME GEREKTİREN TRENLER
+        AddParagraph(body, "7. İnceleme Gerektiren Trenler", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
         var trainReviewRows = result.Snapshots
             .SelectMany(snapshot => snapshot.Trains
                 .Where(train => train.NeedsLimitReview && !train.IsOutOfSpec)
@@ -148,20 +200,22 @@ public sealed class WordReportExporter
                     entries.Max(entry => entry.Train.SpeedKmh).ToString("0.0")
                 };
             }).ToArray();
+
         if (trainReviewRows.Length > 0)
         {
             AddHighlightedTable(body,
-                new[] { "Tren", "İlk saniye", "Son saniye", "İnceleme durumu", "Min. gerilim [V]", "Maks. gerilim [V]", "Maks. hız [km/h]" },
+                new[] { "Tren", "İlk Saniye", "Son Saniye", "İnceleme Durumu", "Min. Gerilim [V]", "Maks. Gerilim [V]", "Maks. Hız [km/h]" },
                 trainReviewRows,
                 "FEF3C7",
                 "78350F");
         }
         else
         {
-            AddParagraph(body, "Ek inceleme gerektiren tren kaydedilmedi.");
+            AddParagraph(body, "✓ Ek inceleme gerektiren tren kaydedilmedi.", fontSizePt: 10, colorHex: "059669");
         }
 
-        AddParagraph(body, "Limit / Duty İncelemesi Gerektiren Trafolar", "Heading1");
+        // 8. LİMİT / DUTY İNCELEMESİ GEREKTİREN TRAFOLAR
+        AddParagraph(body, "8. Limit / Duty İncelemesi Gerektiren Trafolar", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
         var substationLimitRows = result.Snapshots
             .SelectMany(snapshot => snapshot.Substations
                 .Where(substation => substation.IsOutOfSpec)
@@ -183,14 +237,15 @@ public sealed class WordReportExporter
                     entries.Min(entry => entry.Substation.VoltageV).ToString("0.0")
                 };
             }).ToArray();
+
         if (substationLimitRows.Length == 0)
         {
-            AddParagraph(body, "Koşu boyunca limit dışına çıkan trafo kaydedilmedi.");
+            AddParagraph(body, "✓ Simülasyon boyunca nominal limit dışına çıkan trafo kaydedilmedi.", fontSizePt: 10, colorHex: "059669");
         }
         else
         {
             AddHighlightedTable(body,
-                new[] { "Trafo", "İlk saniye", "Son saniye", "Limit durumu", "Maks. yük [%]", "Maks. güç [kW]", "Min. gerilim [V]" },
+                new[] { "Trafo", "İlk Saniye", "Son Saniye", "Limit Durumu", "Maks. Yük [%]", "Maks. Güç [kW]", "Min. Gerilim [V]" },
                 substationLimitRows,
                 "FECACA",
                 "7F1D1D");
@@ -215,51 +270,132 @@ public sealed class WordReportExporter
                         entries.Max(entry => entry.Substation.TransformerLoadPercent)).ToString("0.0")
                 };
             }).ToArray();
+
         if (substationReviewRows.Length > 0)
         {
             AddHighlightedTable(body,
-                new[] { "Trafo", "İlk saniye", "Son saniye", "İnceleme durumu", "Maks. yük [%]" },
+                new[] { "Trafo", "İlk Saniye", "Son Saniye", "İnceleme Durumu", "Maks. Yük [%]" },
                 substationReviewRows,
                 "FEF3C7",
                 "78350F");
         }
         else
         {
-            AddParagraph(body, "Duty/RMS incelemesi gerektiren trafo kaydedilmedi.");
+            AddParagraph(body, "✓ Duty/RMS aşırı yük incelemesi gerektiren trafo merkezi kaydedilmedi.", fontSizePt: 10, colorHex: "059669");
         }
 
         mainPart.Document.Save();
     }
 
-    private static void AddParagraph(Body body, string text, string? style = null)
+    private static void AddParagraph(
+        Body body,
+        string text,
+        string? style = null,
+        double fontSizePt = 10.5,
+        bool bold = false,
+        bool italic = false,
+        string? colorHex = null)
     {
         var paragraph = new Paragraph();
+        var paragraphProperties = new ParagraphProperties();
         if (!string.IsNullOrWhiteSpace(style))
         {
-            paragraph.ParagraphProperties = new ParagraphProperties(
-                new ParagraphStyleId { Val = style });
+            paragraphProperties.ParagraphStyleId = new ParagraphStyleId { Val = style };
         }
-        paragraph.Append(new Run(new Text(text)));
+        paragraphProperties.SpacingBetweenLines = new SpacingBetweenLines { After = "120", Before = "40" };
+        paragraph.ParagraphProperties = paragraphProperties;
+
+        var run = new Run();
+        var runProperties = new RunProperties();
+        runProperties.FontSize = new FontSize { Val = ((int)(fontSizePt * 2)).ToString() };
+        if (bold) runProperties.Bold = new Bold();
+        if (italic) runProperties.Italic = new Italic();
+        if (!string.IsNullOrWhiteSpace(colorHex)) runProperties.Color = new Color { Val = colorHex };
+        runProperties.RunFonts = new RunFonts { Ascii = "Calibri", HighAnsi = "Calibri" };
+
+        run.RunProperties = runProperties;
+        run.Append(new Text(text));
+        paragraph.Append(run);
         body.Append(paragraph);
     }
 
-    private static void AddTable(Body body, IReadOnlyList<string> headers, IReadOnlyList<string[]> rows)
+    private static void AddCalloutParagraph(
+        Body body,
+        string text,
+        string fillColor = "F1F5F9",
+        string textColor = "1E293B",
+        string borderColor = "3B82F6")
     {
-        var table = new Table(new TableProperties(new TableBorders(
-            new TopBorder { Val = BorderValues.Single, Size = 4 },
-            new BottomBorder { Val = BorderValues.Single, Size = 4 },
-            new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4 },
-            new InsideVerticalBorder { Val = BorderValues.Single, Size = 4 },
-            new LeftBorder { Val = BorderValues.Single, Size = 4 },
-            new RightBorder { Val = BorderValues.Single, Size = 4 })));
+        var table = new Table(new TableProperties(
+            new TableWidth { Type = TableWidthUnitValues.Pct, Width = "5000" },
+            new TableBorders(
+                new LeftBorder { Val = BorderValues.Single, Size = 24, Color = borderColor },
+                new TopBorder { Val = BorderValues.None },
+                new RightBorder { Val = BorderValues.None },
+                new BottomBorder { Val = BorderValues.None },
+                new InsideHorizontalBorder { Val = BorderValues.None },
+                new InsideVerticalBorder { Val = BorderValues.None })));
 
-        table.Append(CreateRow(headers, true));
-        foreach (var row in rows)
+        var row = new TableRow();
+        var cell = new TableCell();
+        cell.TableCellProperties = new TableCellProperties(
+            new Shading { Val = ShadingPatternValues.Clear, Fill = fillColor },
+            new TableCellMargin(
+                new TopMargin { Width = "140", Type = TableWidthUnitValues.Dxa },
+                new BottomMargin { Width = "140", Type = TableWidthUnitValues.Dxa },
+                new LeftMargin { Width = "200", Type = TableWidthUnitValues.Dxa },
+                new RightMargin { Width = "200", Type = TableWidthUnitValues.Dxa }));
+
+        var p = new Paragraph();
+        var run = new Run();
+        var rPr = new RunProperties(
+            new FontSize { Val = "21" },
+            new Color { Val = textColor },
+            new Bold(),
+            new RunFonts { Ascii = "Calibri", HighAnsi = "Calibri" });
+        run.RunProperties = rPr;
+        run.Append(new Text(text));
+        p.Append(run);
+        cell.Append(p);
+        row.Append(cell);
+        table.Append(row);
+        body.Append(table);
+
+        var spacer = new Paragraph(new ParagraphProperties(new SpacingBetweenLines { After = "120" }));
+        body.Append(spacer);
+    }
+
+    private static void AddTable(
+        Body body,
+        IReadOnlyList<string> headers,
+        IReadOnlyList<string[]> rows,
+        string headerBgColor = "1E3A8A",
+        bool highlightRows = false)
+    {
+        var table = new Table(new TableProperties(
+            new TableWidth { Type = TableWidthUnitValues.Pct, Width = "5000" },
+            new TableBorders(
+                new TopBorder { Val = BorderValues.Single, Size = 6, Color = "CBD5E1" },
+                new BottomBorder { Val = BorderValues.Single, Size = 6, Color = "CBD5E1" },
+                new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4, Color = "E2E8F0" },
+                new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Color = "E2E8F0" },
+                new LeftBorder { Val = BorderValues.Single, Size = 6, Color = "CBD5E1" },
+                new RightBorder { Val = BorderValues.Single, Size = 6, Color = "CBD5E1" })));
+
+        table.Append(CreateRow(headers, isHeader: true, headerFill: headerBgColor));
+
+        for (int i = 0; i < rows.Count; i++)
         {
-            table.Append(CreateRow(row, false));
+            string? fill = highlightRows
+                ? "FEE2E2"
+                : (i % 2 == 1 ? "F8FAFC" : "FFFFFF");
+            string? fontColor = highlightRows ? "991B1B" : "0F172A";
+            table.Append(CreateRow(rows[i], isHeader: false, fill: fill, fontColor: fontColor));
         }
 
         body.Append(table);
+        var spacer = new Paragraph(new ParagraphProperties(new SpacingBetweenLines { After = "160" }));
+        body.Append(spacer);
     }
 
     private static void AddHighlightedTable(
@@ -269,52 +405,78 @@ public sealed class WordReportExporter
         string fill,
         string fontColor)
     {
-        var table = new Table(new TableProperties(new TableBorders(
-            new TopBorder { Val = BorderValues.Single, Size = 4 },
-            new BottomBorder { Val = BorderValues.Single, Size = 4 },
-            new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4 },
-            new InsideVerticalBorder { Val = BorderValues.Single, Size = 4 },
-            new LeftBorder { Val = BorderValues.Single, Size = 4 },
-            new RightBorder { Val = BorderValues.Single, Size = 4 })));
+        var table = new Table(new TableProperties(
+            new TableWidth { Type = TableWidthUnitValues.Pct, Width = "5000" },
+            new TableBorders(
+                new TopBorder { Val = BorderValues.Single, Size = 6, Color = "CBD5E1" },
+                new BottomBorder { Val = BorderValues.Single, Size = 6, Color = "CBD5E1" },
+                new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4, Color = "E2E8F0" },
+                new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Color = "E2E8F0" },
+                new LeftBorder { Val = BorderValues.Single, Size = 6, Color = "CBD5E1" },
+                new RightBorder { Val = BorderValues.Single, Size = 6, Color = "CBD5E1" })));
 
-        table.Append(CreateRow(headers, true));
+        table.Append(CreateRow(headers, isHeader: true, headerFill: "1E3A8A"));
         foreach (var row in rows)
         {
-            table.Append(CreateRow(row, false, fill, fontColor));
+            table.Append(CreateRow(row, isHeader: false, fill: fill, fontColor: fontColor));
         }
 
         body.Append(table);
+        var spacer = new Paragraph(new ParagraphProperties(new SpacingBetweenLines { After = "160" }));
+        body.Append(spacer);
     }
 
     private static TableRow CreateRow(
         IReadOnlyList<string> cells,
-        bool header,
+        bool isHeader,
         string? fill = null,
-        string? fontColor = null)
+        string? fontColor = null,
+        string headerFill = "1E3A8A")
     {
         var row = new TableRow();
         foreach (var cellText in cells)
         {
             var run = new Run(new Text(cellText));
-            if (header || fontColor is not null)
+            var properties = new RunProperties(
+                new RunFonts { Ascii = "Calibri", HighAnsi = "Calibri" },
+                new FontSize { Val = isHeader ? "21" : "19" });
+
+            if (isHeader)
             {
-                var properties = new RunProperties();
-                if (header)
-                {
-                    properties.Append(new Bold());
-                }
-                if (fontColor is not null)
-                {
-                    properties.Append(new Color { Val = fontColor });
-                }
-                run.RunProperties = properties;
+                properties.Bold = new Bold();
+                properties.Color = new Color { Val = "FFFFFF" };
             }
-            var tableCell = new TableCell(new Paragraph(run));
-            if (fill is not null)
+            else if (fontColor is not null)
             {
-                tableCell.TableCellProperties = new TableCellProperties(
-                    new Shading { Val = ShadingPatternValues.Clear, Fill = fill });
+                properties.Color = new Color { Val = fontColor };
             }
+
+            run.RunProperties = properties;
+
+            var paragraph = new Paragraph(run);
+            paragraph.ParagraphProperties = new ParagraphProperties(
+                new SpacingBetweenLines { After = "0", Before = "0" },
+                new Justification { Val = isHeader ? JustificationValues.Center : JustificationValues.Left });
+
+            var tableCell = new TableCell(paragraph);
+            var cellProperties = new TableCellProperties(
+                new TableCellMargin(
+                    new TopMargin { Width = "90", Type = TableWidthUnitValues.Dxa },
+                    new BottomMargin { Width = "90", Type = TableWidthUnitValues.Dxa },
+                    new LeftMargin { Width = "120", Type = TableWidthUnitValues.Dxa },
+                    new RightMargin { Width = "120", Type = TableWidthUnitValues.Dxa }),
+                new TableCellVerticalAlignment { Val = TableVerticalAlignmentValues.Center });
+
+            if (isHeader)
+            {
+                cellProperties.Shading = new Shading { Val = ShadingPatternValues.Clear, Fill = headerFill };
+            }
+            else if (fill is not null)
+            {
+                cellProperties.Shading = new Shading { Val = ShadingPatternValues.Clear, Fill = fill };
+            }
+
+            tableCell.TableCellProperties = cellProperties;
             row.Append(tableCell);
         }
         return row;

@@ -59,44 +59,68 @@ namespace CerGucuSimulasyonu.Views
             TxtDogrultucuGucFaktoru.Text = _data.CerKatener.DogrultucuGucFaktoru.ToString("0.##");
             TxtAcFrekansiHz.Text = _data.CerKatener.AcFrekansiHz.ToString("0.##");
             TxtDcBaraKapasitansi.Text = _data.CerKatener.DcBaraEsdegerKapasitansiFarad.ToString("0.###");
+
+            // DC Kesici ve Koruma Ayarları
+            TxtDcKesiciSurekliAkim.Text = _data.CerKatener.DcKesiciSurekliAkimiA.ToString("0.#");
+            TxtDcKesiciSurekliSure.Text = _data.CerKatener.DcKesiciSurekliAkimGecikmesiS.ToString("0.#");
+            TxtDcKesiciYuksekAkim.Text = _data.CerKatener.DcKesiciYuksekAkimiA.ToString("0.#");
+            TxtDcKesiciYuksekSure.Text = _data.CerKatener.DcKesiciYuksekAkimGecikmesiS.ToString("0.#");
+            TxtDcKesiciAniAkim.Text = _data.CerKatener.DcKesiciAniAcmaAkimiA.ToString("0.#");
+            TxtDcKesiciTersAkim.Text = _data.CerKatener.DcKesiciTersAkimiA.ToString("0.#");
+            TxtDcKesiciTersSure.Text = _data.CerKatener.DcKesiciTersAkimGecikmesiS.ToString("0.#");
+            TxtDcKesiciDusukGerilim.Text = _data.CerKatener.DcKesiciDusukGerilimV.ToString("0.#");
+            TxtDcKesiciDusukGerilimSure.Text = _data.CerKatener.DcKesiciDusukGerilimGecikmesiS.ToString("0.#");
+            TxtDcKesiciDiDt.Text = _data.CerKatener.DcKesiciDiDtSiniriAps.ToString("0.#");
         }
 
         private void SaveFieldsToData()
         {
             // Parse & Save Train Parameters
-            if (double.TryParse(TxtMaksTasarimHizi.Text, out var vTas)) _data.Tren.MaksTasarimHizi = vTas;
-            if (double.TryParse(TxtMaksIsletmeHizi.Text, out var vIsl)) _data.Tren.MaksIsletmeHizi = vIsl;
-            if (double.TryParse(TxtMaksIvme.Text, out var aMax)) _data.Tren.MaksIvmelenme = aMax;
-            if (double.TryParse(TxtMaksFrenIvme.Text, out var aBrk)) _data.Tren.MaksFrenlemeIvmesi = aBrk;
-            if (double.TryParse(TxtJerkLimiti.Text, out var jerk)) _data.Tren.JerkLimiti = jerk;
-            if (double.TryParse(TxtTrenUzunlugu.Text, out var len)) _data.Tren.TrenUzunlugu = len;
-            if (double.TryParse(TxtAw0.Text, out var aw0)) _data.Tren.Aw0BosAgirlik = aw0;
-            if (double.TryParse(TxtAw3.Text, out var aw3)) _data.Tren.Aw3DoluAgirlik = aw3;
-            if (double.TryParse(TxtDonerKutle.Text, out var rot)) _data.Tren.DonerKutle = rot;
-            if (double.TryParse(TxtMaksCekisKuvveti.Text, out var fMax)) _data.Tren.MaksCekisKuvvetiKn = fMax;
-            if (double.TryParse(TxtYardimciGuc.Text, out var pAux)) _data.Tren.YardimciGuc = pAux;
-            if (double.TryParse(TxtTrenVerimi.Text, out var eta)) _data.Tren.TrenVerimi = eta;
-            if (double.TryParse(TxtDavisA.Text, out var dA)) _data.Tren.DavisA = dA;
-            if (double.TryParse(TxtDavisB.Text, out var dB)) _data.Tren.DavisB = dB;
-            if (double.TryParse(TxtDavisC.Text, out var dC)) _data.Tren.DavisC = dC;
+            if (FlexibleNumberParser.TryParse(TxtMaksTasarimHizi.Text, out var vTas)) _data.Tren.MaksTasarimHizi = vTas;
+            if (FlexibleNumberParser.TryParse(TxtMaksIsletmeHizi.Text, out var vIsl)) _data.Tren.MaksIsletmeHizi = vIsl;
+            if (FlexibleNumberParser.TryParse(TxtMaksIvme.Text, out var aMax)) _data.Tren.MaksIvmelenme = aMax;
+            if (FlexibleNumberParser.TryParse(TxtMaksFrenIvme.Text, out var aBrk)) _data.Tren.MaksFrenlemeIvmesi = aBrk;
+            if (FlexibleNumberParser.TryParse(TxtJerkLimiti.Text, out var jerk)) _data.Tren.JerkLimiti = jerk;
+            if (FlexibleNumberParser.TryParse(TxtTrenUzunlugu.Text, out var len)) _data.Tren.TrenUzunlugu = len;
+            if (FlexibleNumberParser.TryParse(TxtAw0.Text, out var aw0)) _data.Tren.Aw0BosAgirlik = aw0;
+            if (FlexibleNumberParser.TryParse(TxtAw3.Text, out var aw3)) _data.Tren.Aw3DoluAgirlik = aw3;
+            if (FlexibleNumberParser.TryParse(TxtDonerKutle.Text, out var rot)) _data.Tren.DonerKutle = rot;
+            if (FlexibleNumberParser.TryParse(TxtMaksCekisKuvveti.Text, out var fMax)) _data.Tren.MaksCekisKuvvetiKn = fMax;
+            if (FlexibleNumberParser.TryParse(TxtYardimciGuc.Text, out var pAux)) _data.Tren.YardimciGuc = pAux;
+            if (FlexibleNumberParser.TryParse(TxtTrenVerimi.Text, out var eta)) _data.Tren.TrenVerimi = eta;
+            if (FlexibleNumberParser.TryParse(TxtDavisA.Text, out var dA)) _data.Tren.DavisA = dA;
+            if (FlexibleNumberParser.TryParse(TxtDavisB.Text, out var dB)) _data.Tren.DavisB = dB;
+            if (FlexibleNumberParser.TryParse(TxtDavisC.Text, out var dC)) _data.Tren.DavisC = dC;
 
             // Parse & Save Operation Parameters
             if (int.TryParse(TxtToplamTrenSayisi.Text, out var trnCount)) _data.Isletme.ToplamTrenSayisi = Math.Max(1, trnCount);
-            if (double.TryParse(TxtHeadwaySaniye.Text, out var headway)) _data.Isletme.SeferAraligiHeadwaySaniye = Math.Max(10, headway);
-            if (double.TryParse(TxtMinMesafe.Text, out var minM)) _data.Isletme.MinimumTrenMesafesiMetre = Math.Max(50, minM);
-            if (double.TryParse(TxtIlkTrenKonum.Text, out var initPos)) _data.Isletme.IlkTrenBaslangicKonumuMetre = initPos;
-            if (double.TryParse(TxtHatUzunlugu.Text, out var lineLen)) _data.HatUzunlugu = lineLen;
-            if (double.TryParse(TxtKatenerDirenci.Text, out var rKat)) _data.CerKatener.RijitKatenerKmDirenci = rKat;
-            if (double.TryParse(TxtRayDirenci.Text, out var rRay)) _data.CerKatener.NormalRayKmDirenci = rRay;
-            if (double.TryParse(TxtTrafoGucu.Text, out var pTr)) _data.CerKatener.TrafoGucu = pTr;
-            if (double.TryParse(TxtDogrultucuGucu.Text, out var pRec)) _data.CerKatener.DogrultucuGucu = pRec;
-            if (double.TryParse(TxtTrafoPrimerGerilimiKv.Text, out var vAc)) _data.CerKatener.TrafoPrimerGerilimiKv = vAc;
-            if (double.TryParse(TxtTrafoVerimiYuzde.Text, out var etaTrafo)) _data.CerKatener.TrafoVerimiYuzde = etaTrafo;
-            if (double.TryParse(TxtDogrultucuVerimiYuzde.Text, out var etaRectifier)) _data.CerKatener.DogrultucuVerimiYuzde = etaRectifier;
-            if (double.TryParse(TxtDogrultucuGucFaktoru.Text, out var powerFactor)) _data.CerKatener.DogrultucuGucFaktoru = powerFactor;
-            if (double.TryParse(TxtAcFrekansiHz.Text, out var acFrequency)) _data.CerKatener.AcFrekansiHz = acFrequency;
-            if (double.TryParse(TxtDcBaraKapasitansi.Text, out var dcBusCapacitance)) _data.CerKatener.DcBaraEsdegerKapasitansiFarad = dcBusCapacitance;
-            if (double.TryParse(TxtNominalGerilim.Text, out var vNom)) _data.CerKatener.YuksuzDcBaraGerilimi = vNom;
+            if (FlexibleNumberParser.TryParse(TxtHeadwaySaniye.Text, out var headway)) _data.Isletme.SeferAraligiHeadwaySaniye = Math.Max(10, headway);
+            if (FlexibleNumberParser.TryParse(TxtMinMesafe.Text, out var minM)) _data.Isletme.MinimumTrenMesafesiMetre = Math.Max(50, minM);
+            if (FlexibleNumberParser.TryParse(TxtIlkTrenKonum.Text, out var initPos)) _data.Isletme.IlkTrenBaslangicKonumuMetre = initPos;
+            if (FlexibleNumberParser.TryParse(TxtHatUzunlugu.Text, out var lineLen)) _data.HatUzunlugu = lineLen;
+            if (FlexibleNumberParser.TryParse(TxtKatenerDirenci.Text, out var rKat)) _data.CerKatener.RijitKatenerKmDirenci = rKat;
+            if (FlexibleNumberParser.TryParse(TxtRayDirenci.Text, out var rRay)) _data.CerKatener.NormalRayKmDirenci = rRay;
+            if (FlexibleNumberParser.TryParse(TxtTrafoGucu.Text, out var pTr)) _data.CerKatener.TrafoGucu = pTr;
+            if (FlexibleNumberParser.TryParse(TxtDogrultucuGucu.Text, out var pRec)) _data.CerKatener.DogrultucuGucu = pRec;
+            if (FlexibleNumberParser.TryParse(TxtTrafoPrimerGerilimiKv.Text, out var vAc)) _data.CerKatener.TrafoPrimerGerilimiKv = vAc;
+            if (FlexibleNumberParser.TryParse(TxtTrafoVerimiYuzde.Text, out var etaTrafo)) _data.CerKatener.TrafoVerimiYuzde = etaTrafo;
+            if (FlexibleNumberParser.TryParse(TxtDogrultucuVerimiYuzde.Text, out var etaRectifier)) _data.CerKatener.DogrultucuVerimiYuzde = etaRectifier;
+            if (FlexibleNumberParser.TryParse(TxtDogrultucuGucFaktoru.Text, out var powerFactor)) _data.CerKatener.DogrultucuGucFaktoru = powerFactor;
+            if (FlexibleNumberParser.TryParse(TxtAcFrekansiHz.Text, out var acFrequency)) _data.CerKatener.AcFrekansiHz = acFrequency;
+            if (FlexibleNumberParser.TryParse(TxtDcBaraKapasitansi.Text, out var dcBusCapacitance)) _data.CerKatener.DcBaraEsdegerKapasitansiFarad = dcBusCapacitance;
+            if (FlexibleNumberParser.TryParse(TxtNominalGerilim.Text, out var vNom)) _data.CerKatener.YuksuzDcBaraGerilimi = vNom;
+
+            // Save DC Breaker Settings
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciSurekliAkim.Text, out var brkContI)) _data.CerKatener.DcKesiciSurekliAkimiA = Math.Max(1, brkContI);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciSurekliSure.Text, out var brkContT)) _data.CerKatener.DcKesiciSurekliAkimGecikmesiS = Math.Max(0, brkContT);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciYuksekAkim.Text, out var brkHighI)) _data.CerKatener.DcKesiciYuksekAkimiA = Math.Max(1, brkHighI);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciYuksekSure.Text, out var brkHighT)) _data.CerKatener.DcKesiciYuksekAkimGecikmesiS = Math.Max(0, brkHighT);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciAniAkim.Text, out var brkInstI)) _data.CerKatener.DcKesiciAniAcmaAkimiA = Math.Max(10, brkInstI);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciTersAkim.Text, out var brkRevI)) _data.CerKatener.DcKesiciTersAkimiA = Math.Max(1, brkRevI);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciTersSure.Text, out var brkRevT)) _data.CerKatener.DcKesiciTersAkimGecikmesiS = Math.Max(0, brkRevT);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciDusukGerilim.Text, out var brkUnderV)) _data.CerKatener.DcKesiciDusukGerilimV = Math.Max(10, brkUnderV);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciDusukGerilimSure.Text, out var brkUnderT)) _data.CerKatener.DcKesiciDusukGerilimGecikmesiS = Math.Max(0, brkUnderT);
+            if (FlexibleNumberParser.TryParse(TxtDcKesiciDiDt.Text, out var brkDiDt)) _data.CerKatener.DcKesiciDiDtSiniriAps = Math.Max(50, brkDiDt);
         }
 
         private void UpdateStepUI()

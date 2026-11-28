@@ -19,7 +19,7 @@ namespace CerGucuSimulasyonu.ViewModels
     {
         [ObservableProperty]
         private SimulationData _data = new();
-        private RailwaySimulationEngine _engine;
+        private RailwaySimulationEngine _engine = null!;
 
         [ObservableProperty]
         private string _activeToolMode = "SELECT";
@@ -147,8 +147,73 @@ namespace CerGucuSimulasyonu.ViewModels
         {
             SetupSimulationTimer();
             LoadInitialMockData();
-            _engine = new RailwaySimulationEngine(Data);
+            InitializeEngine();
             BeginRecording();
+        }
+
+        public ObservableCollection<BreakerTripEvent> BreakerAlerts { get; } = new();
+
+        [ObservableProperty]
+        private bool _hasBreakerAlerts;
+
+        [ObservableProperty]
+        private string _latestBreakerAlertSummary = "";
+
+        private void InitializeEngine()
+        {
+            if (_engine is not null)
+            {
+                _engine.BreakerTripped -= OnBreakerTripped;
+            }
+            _engine = new RailwaySimulationEngine(Data);
+            _engine.BreakerTripped += OnBreakerTripped;
+        }
+
+        private void OnBreakerTripped(BreakerTripEvent evt)
+        {
+            StatusText = $"🚨 DİKKAT: {evt.SubstationName} DC KESİCİSİ AÇILDI! ({evt.TripReason})";
+            _simulationRecorder.RecordBreakerTrips(new[] { evt });
+            if (!BreakerAlerts.Any(a => a.SubstationName == evt.SubstationName && a.TimeSecond == evt.TimeSecond))
+            {
+                BreakerAlerts.Add(evt);
+            }
+            HasBreakerAlerts = BreakerAlerts.Count > 0;
+            LatestBreakerAlertSummary = string.Join(
+                Environment.NewLine,
+                BreakerAlerts.Select(a => $"• {a.SubstationName} ({a.TimeFormatted}): {a.TripReason}"));
+        }
+
+        [RelayCommand]
+        public void ClearBreakerAlerts()
+        {
+            BreakerAlerts.Clear();
+            HasBreakerAlerts = false;
+            LatestBreakerAlertSummary = "";
+        }
+
+        public void RecloseBreaker(TrafoMerkezi substation)
+        {
+            _engine.RecloseBreaker(substation.Ad);
+            var stale = BreakerAlerts.Where(a => a.SubstationName == substation.Ad).ToArray();
+            foreach (var item in stale)
+            {
+                BreakerAlerts.Remove(item);
+            }
+            HasBreakerAlerts = BreakerAlerts.Count > 0;
+            LatestBreakerAlertSummary = BreakerAlerts.Count > 0
+                ? string.Join(Environment.NewLine, BreakerAlerts.Select(a => $"• {a.SubstationName} ({a.TimeFormatted}): {a.TripReason}"))
+                : "";
+            StatusText = $"🔌 {substation.Ad} DC kesicisi kapatıldı ve trafo tekrar devreye alındı.";
+        }
+
+        public void ResetEngineForUpdatedParameters()
+        {
+            _elapsedSimTime = TimeSpan.Zero;
+            SimulationTimeString = "00:00:00";
+            ClearBreakerAlerts();
+            InitializeEngine();
+            BeginRecording();
+            UpdateUiMetricsAndCharts();
         }
 
         public SimulationRecorder SimulationRecorder => _simulationRecorder;
@@ -272,6 +337,7 @@ namespace CerGucuSimulasyonu.ViewModels
 
         private void BeginRecording()
         {
+            ClearBreakerAlerts();
             _simulationRecorder.Start(_activeScenario);
             _simulationRecorder.CaptureIfDue(Data, _elapsedSimTime.TotalSeconds);
             LastRunResult = null;
@@ -570,7 +636,7 @@ namespace CerGucuSimulasyonu.ViewModels
                 SelectedReportSecond = 0;
 
                 LoadInitialMockData();
-                _engine = new RailwaySimulationEngine(Data);
+                InitializeEngine();
                 BeginRecording();
                 if (wasRunning)
                 {
@@ -596,6 +662,7 @@ namespace CerGucuSimulasyonu.ViewModels
             SimulationTimeString = FormatSimulationTime(_elapsedSimTime);
 
             _engine.AdvanceOneStep(dt);
+            _simulationRecorder.RecordBreakerTrips(_engine.BreakerTrips);
             UpdateUiMetricsAndCharts();
 
             _simulationRecorder.CaptureIfDue(Data, _elapsedSimTime.TotalSeconds);
@@ -630,7 +697,10 @@ namespace CerGucuSimulasyonu.ViewModels
             ToplamGeriKazanilanEnerjiKwh = Math.Round(activeTrains.Sum(t => t.ToplamRejeneratifEnerjiKwh), 3);
 
             var peakTrafo = Data.TrafoMerkezleri
-                .Where(substation => substation.Durum != "DEVRE DIŞI")
+                .Where(substation =>
+                    !substation.DcKesiciAcik &&
+                    substation.Durum != "DEVRE DIŞI" &&
+                    substation.Durum != "DC KESİCİ AÇILDI")
                 .OrderByDescending(t => Math.Max(t.YuklenmeYuzdesi, t.TrafoYuklenmeYuzdesi))
                 .FirstOrDefault();
             EnYuksekTrafoYukYuzdesi = peakTrafo == null
@@ -872,6 +942,7 @@ namespace CerGucuSimulasyonu.ViewModels
                             train.AnlikPantografAkimiA = 0;
                         }
                         StartTrainsAtDepot();
+                        InitializeEngine();
                         if (Data.Trenler.Any())
                         {
                             SelectedItem = Data.Trenler.First();

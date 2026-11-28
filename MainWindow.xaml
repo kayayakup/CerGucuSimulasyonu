@@ -18,6 +18,8 @@
     </Window.DataContext>
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <models:FlexibleDoubleConverter x:Key="FlexibleDoubleConverter"/>
         <!-- DataGrid Başlık Stili: Siyah, Okunaklı, Kontrastlı ve Şık -->
         <Style x:Key="CustomDataGridHeaderStyle" TargetType="DataGridColumnHeader">
             <Setter Property="Background" Value="#334155"/>
@@ -306,6 +308,23 @@
                         <TextBlock Text="| Eğim profili yatay/düşey aynı ölçekte; H1-H2 aralığı ve simgeler şematiktir"
                                    Foreground="#FBBF24" FontSize="10" Margin="10,0,0,0"/>
                     </StackPanel>
+                </Border>
+
+                <!-- DC KESİCİ AÇMA CANLI UYARI BANDI -->
+                <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="15" MaxWidth="580"
+                        Background="#EB7F1D1D" BorderBrush="#EF4444" BorderThickness="1.5" CornerRadius="8" Padding="10,8"
+                        Visibility="{Binding HasBreakerAlerts, Converter={StaticResource BoolToVis}}"
+                        Panel.ZIndex="15">
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right" Command="{Binding ClearBreakerAlertsCommand}" Content="✕"
+                                Background="#991B1B" Foreground="#FECACA" BorderBrush="#EF4444" BorderThickness="1"
+                                Width="22" Height="22" Padding="0" Margin="8,0,0,0" VerticalAlignment="Top" Cursor="Hand"
+                                ToolTip="Uyarı bandını gizle"/>
+                        <StackPanel>
+                            <TextBlock Text="🚨 DC KESİCİ AÇILDI — HAT KORUMA UYARISI" Foreground="#FEF2F2" FontWeight="Bold" FontSize="11.5"/>
+                            <TextBlock Text="{Binding LatestBreakerAlertSummary}" Foreground="#FECACA" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
 
                 <Border x:Name="PendingPreviewPanel"
@@ -836,7 +855,7 @@
                         </ScrollViewer>
                     </TabItem>
 
-                    <!-- 2. TAB: CANLI TABLOLAR (TRENLER, TRAFOLAR, İSTASYONLAR) -->
+                    <!-- 2. TAB: CANLI TABLOLAR (TRENLER, TRAFOLAR, SEKSİYONLAR) -->
                     <TabItem Header="📋 Tablolar" FontWeight="SemiBold">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="4,6">
                             <StackPanel>
@@ -875,6 +894,7 @@
                                           Margin="0,0,0,14" MaxHeight="220">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Trafo Adı" Binding="{Binding Ad}" Width="*"/>
+                                        <DataGridTextColumn Header="Durum" Binding="{Binding Durum}" Width="130"/>
                                         <DataGridTextColumn Header="Konum (m)" Binding="{Binding DilasKonumuH1, StringFormat='{}{0:N0}'}" Width="80"/>
                                         <DataGridTextColumn Header="Net DC P [kW]" Binding="{Binding AnlikGucKw, StringFormat='{}{0:N0}'}" Width="90"/>
                                         <DataGridTextColumn Header="Net DC I [A]" Binding="{Binding AnlikAkimA, StringFormat='{}{0:N0}'}" Width="85"/>
@@ -890,22 +910,6 @@
                                         <DataGridTextColumn Header="AC giriş I [A]" Binding="{Binding AnlikAcAkimiA, StringFormat='{}{0:N1}'}" Width="105"/>
                                         <DataGridTextColumn Header="Doğrultucu yük %" Binding="{Binding YuklenmeYuzdesi, StringFormat='%{0:N1}'}" Width="115"/>
                                         <DataGridTextColumn Header="Trafo yük %" Binding="{Binding TrafoYuklenmeYuzdesi, StringFormat='%{0:N1}'}" Width="95"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
-
-                                <!-- İSTASYONLAR TABLOSU -->
-                                <TextBlock Text="🚉 İSTASYONLAR LİSTESİ" FontWeight="Bold" FontSize="12" Foreground="#34D399" Margin="4,4,4,6"/>
-                                <DataGrid ItemsSource="{Binding Data.Istasyonlar}" SelectedItem="{Binding SelectedItem}"
-                                          ColumnHeaderStyle="{StaticResource CustomDataGridHeaderStyle}"
-                                          CellStyle="{StaticResource CustomDataGridCellStyle}"
-                                          AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
-                                          Background="#161827" Foreground="White" RowBackground="#161827" AlternatingRowBackground="#1B1C2E"
-                                          BorderBrush="#2F314C" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#2A2C44"
-                                          Margin="0,0,0,14" MaxHeight="200">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="İstasyon Adı" Binding="{Binding Ad}" Width="*"/>
-                                        <DataGridTextColumn Header="Konum (m)" Binding="{Binding H1OrtaNokta, StringFormat='{}{0:N0}'}" Width="80"/>
-                                        <DataGridTextColumn Header="Bekleyen" Binding="{Binding BekleyenYolcu, StringFormat='{}{0} Yolcu'}" Width="90"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
 
@@ -1121,6 +1125,76 @@
                                         </Grid>
                                         <TextBlock Text="Not: 12 darbeli, iki paralel diyot köprüsü belgedendir; diyotlu doğrultucu AC'ye ters güç veremez. Her TM'nin DC bara kapasitansı belgede yoktur; geçici gerilim için 0,1 F düzenlenebilir varsayım kullanılır. Dalgalanma şekli ve fren kıyıcısı modellenmez. Elektrik ağı iletkenlik-ağırlıklı yaklaşık çözümdür; KCL/KVL düğüm çözümü değildir, seksiyon ayırıcıları ve ray paralellemeleri topolojiye dahil edilmez. Ray-toprak gerilimi, kaçak akım ve VLD çalışma durumu mevcut bağlantı/ölçüm verileri yetersiz olduğundan hesaplanmaz. VLD 40–170 V ayarı / 120 V sınırı pantograf gerilimi değil, ray-toprak erişilebilir gerilimi içindir."
                                                    Foreground="#FBBF24" FontSize="10" TextWrapping="Wrap" Margin="2,6,2,0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- DC KESİCİ VE HAT KORUMA PARAMETRELERİ -->
+                                <Border Background="#202237" CornerRadius="6" Padding="10" Margin="0,0,0,10" BorderBrush="#DC2626" BorderThickness="1.2">
+                                    <StackPanel>
+                                        <TextBlock Text="🛡️  DC KESİCİ VE HAT KORUMA PARAMETRELERİ" FontWeight="Bold" FontSize="12" Foreground="#F87171" Margin="0,0,0,8"/>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Sürekli Aşırı Akım Sınırı (A)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciSurekliAkimiA, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Sürekli Akım İzin Verilen Süre (s)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciSurekliAkimGecikmesiS, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Yüksek Aşırı Akım Sınırı (A)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciYuksekAkimiA, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Yüksek Akım İzin Verilen Süre (s)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciYuksekAkimGecikmesiS, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Ani / Kısa Devre Açma Akımı (A)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciAniAcmaAkimiA, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Ters Akım Koruma Eşiği (A)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciTersAkimiA, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Ters Akım Tolerans Süresi (s)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciTersAkimGecikmesiS, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Düşük Bara Gerilimi Eşiği (V)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciDusukGerilimV, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Düşük Gerilim Tolerans Süresi (s)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciDusukGerilimGecikmesiS, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="di/dt Akım Değişim Hızı Limiti (A/s)" VerticalAlignment="Center" Foreground="#C5C7D9"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Data.CerKatener.DcKesiciDiDtSiniriAps, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                                        </Grid>
+
+                                        <TextBlock Text="Not: Belirlenen koruma sınırları veya süreleri aşıldığında DC kesici açılır ve ilgili trafo merkezinin beslemesi kesilerek renkli uyarı verilir. Hat yükü kalan aktif trafo merkezlerine aktarılır."
+                                                   Foreground="#FCA5A5" FontSize="10" TextWrapping="Wrap" Margin="2,6,2,0"/>
                                     </StackPanel>
                                 </Border>
 

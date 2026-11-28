@@ -277,7 +277,7 @@ public static class SimulationFormulas
 
     /// <summary>Calculates DC current from power and voltage, returning zero for invalid voltage.</summary>
     public static double CurrentA(double powerKw, double voltageV) =>
-        voltageV > 0 ? powerKw * 1000.0 / voltageV : 0;
+        voltageV > 0 && Math.Abs(powerKw) > 1e-9 ? powerKw * 1000.0 / voltageV : 0;
 
     /// <summary>Sums signed pantograph power from trains assigned to the same track section.</summary>
     public static double TotalPantographPowerKw(IEnumerable<TrenKonumu> trains) =>
@@ -504,7 +504,7 @@ public static class SimulationFormulas
 
         for (int segment = 0; segment < 4 && remaining > 1e-12; segment++)
         {
-            if (voltage >= noLoadVoltageV)
+            if (voltage > noLoadVoltageV || (voltage == noLoadVoltageV && trainLoadCurrentA <= 0))
             {
                 if (trainLoadCurrentA <= 0)
                 {
@@ -525,7 +525,7 @@ public static class SimulationFormulas
                 continue;
             }
 
-            if (voltage <= kneeVoltage)
+            if (voltage < kneeVoltage || (voltage == kneeVoltage && currentLimit <= trainLoadCurrentA))
             {
                 double slopeA = currentLimit - trainLoadCurrentA;
                 if (slopeA <= 0)

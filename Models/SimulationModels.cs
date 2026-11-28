@@ -76,6 +76,27 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private double _acFrekansiHz = 50;
         // The supplied rectifier document does not specify DC-bus capacitance; this is a tunable model assumption.
         [ObservableProperty] private double _dcBaraEsdegerKapasitansiFarad = 0.1;
+        // DC feeder breaker protection settings (editable model assumptions).
+        [ObservableProperty] private double _dcKesiciSurekliAkimiA = 2000;
+        [ObservableProperty] private double _dcKesiciSurekliAkımGecikmesiS = 10;
+        [ObservableProperty] private double _dcKesiciYuksekAkimiA = 3000;
+        [ObservableProperty] private double _dcKesiciYuksekAkimGecikmesiS = 1;
+        [ObservableProperty] private double _dcKesiciAniAcmaAkimiA = 6000;
+        [ObservableProperty] private double _dcKesiciTersAkimiA = 800;
+        [ObservableProperty] private double _dcKesiciTersAkimGecikmesiS = 0.5;
+        [ObservableProperty] private double _dcKesiciDusukGerilimV = 750;
+        [ObservableProperty] private double _dcKesiciDusukGerilimGecikmesiS = 2;
+        [ObservableProperty] private double _dcKesiciDiDtSiniriAps = 15000;
+
+        [JsonIgnore]
+        public double DcKesiciSurekliAkimGecikmesiS
+        {
+            get => DcKesiciSurekliAkımGecikmesiS;
+            set => DcKesiciSurekliAkımGecikmesiS = value;
+        }
+
+        partial void OnDcKesiciSurekliAkımGecikmesiSChanged(double value) =>
+            OnPropertyChanged(nameof(DcKesiciSurekliAkimGecikmesiS));
 
         partial void OnTrafoPrimerGerilimiKvChanged(double value)
         {
@@ -161,11 +182,14 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private double _trafoYuklenmeYuzdesi = 0;
         [ObservableProperty] private double _anlikDogrultucuKaybiKw = 0;
         [ObservableProperty] private double _anlikTrafoKaybiKw = 0;
-        [JsonIgnore] public bool IsOutOfSpec { get; set; }
-        [JsonIgnore] public bool NeedsLimitReview { get; set; }
-        [JsonIgnore] public string LimitStatus { get; set; } = "KONTROL BEKLİYOR";
+        [ObservableProperty] [property: JsonIgnore] private bool _isOutOfSpec;
+        [ObservableProperty] [property: JsonIgnore] private bool _needsLimitReview;
+        [ObservableProperty] [property: JsonIgnore] private string _limitStatus = "KONTROL BEKLİYOR";
         [ObservableProperty] private string _durum = "NORMAL";
         [ObservableProperty] private int _beslenenTrenSayisi = 0;
+        [ObservableProperty] private bool _dcKesiciAcik;
+        [ObservableProperty] private string _dcKesiciAcmaNedeni = "";
+        [ObservableProperty] private double _dcKesiciAcmaZamaniS;
     }
 
     public partial class RayParalellemesi : ObservableObject
@@ -347,6 +371,7 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private double _ivme = 0; // m/s²
         [ObservableProperty] private double _cekilenGucKw = 0;
         [ObservableProperty] private double _cekilenAkimA = 0;
+        [ObservableProperty] private double _anlikRejeneratifAkimiA = 0;
         [JsonIgnore] public double AnlikCekisKuvvetiKn { get; set; }
         [JsonIgnore] public double AnlikRejeneratifFrenKuvvetiKn { get; set; }
         [ObservableProperty]
@@ -355,9 +380,9 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private double _anlikPantografGucuKw = 0;
         [ObservableProperty] private double _anlikPantografAkimiA = 0;
         [ObservableProperty] private double _katenerGerilimiV = 1620;
-        [JsonIgnore] public bool IsOutOfSpec { get; set; }
-        [JsonIgnore] public bool NeedsLimitReview { get; set; }
-        [JsonIgnore] public string LimitStatus { get; set; } = "KONTROL BEKLİYOR";
+        [ObservableProperty] [property: JsonIgnore] private bool _isOutOfSpec;
+        [ObservableProperty] [property: JsonIgnore] private bool _needsLimitReview;
+        [ObservableProperty] [property: JsonIgnore] private string _limitStatus = "KONTROL BEKLİYOR";
         [ObservableProperty] private int _yolcuSayisi = 120;
         [ObservableProperty] private string _sonrakiIstasyon = "";
         [ObservableProperty] private double _sonrakiIstasyonMesafe = 0;

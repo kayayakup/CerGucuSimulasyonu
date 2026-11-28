@@ -43,7 +43,9 @@ public sealed record SubstationSnapshot(
     string State,
     bool IsOutOfSpec,
     bool NeedsLimitReview,
-    string LimitStatus);
+    string LimitStatus,
+    bool DcBreakerOpen = false,
+    string BreakerTripReason = "");
 
 public sealed record SectionSnapshot(
     string Name,
@@ -77,6 +79,18 @@ public sealed record ScenarioDefinition(
     double HeadwaySeconds,
     IReadOnlySet<string> OutOfServiceSubstations);
 
+public sealed record BreakerTripEvent(
+    int SequenceNumber,
+    int TimeSecond,
+    string TimeFormatted,
+    string SubstationName,
+    double PositionM,
+    string StationName,
+    string TripReason,
+    double CurrentA,
+    double VoltageV,
+    string LimitThreshold);
+
 public sealed class SimulationRunResult
 {
     public required ScenarioDefinition Scenario { get; init; }
@@ -84,6 +98,7 @@ public sealed class SimulationRunResult
     public DateTime CompletedAtUtc { get; set; } = DateTime.UtcNow;
     public int DurationSeconds => Snapshots.Count == 0 ? 0 : Snapshots[^1].Second;
     public List<SimulationSnapshot> Snapshots { get; } = new();
+    public List<BreakerTripEvent> BreakerTrips { get; } = new();
 
     public double MaximumTractionPowerKw => Max(s => s.TractionPowerKw);
     public double MaximumRegenerativePowerKw => Max(s => s.RegenerativePowerKw);

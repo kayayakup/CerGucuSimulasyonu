@@ -60,6 +60,7 @@ public sealed class ScenarioRunner
                 }
             }
 
+            recorder.RecordBreakerTrips(engine.BreakerTrips);
             results.Add(recorder.Complete());
         }
 

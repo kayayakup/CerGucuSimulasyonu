@@ -1149,7 +1149,7 @@ namespace CerGucuSimulasyonu
         {
             var feeds = GetPantographFeedsForTooltip(train);
             return feeds.Length == 0
-                ? "Aktif ve 3.8 km erişim sınırında besleyen trafo bulunmuyor."
+                ? "Aktif besleyen trafo bulunmuyor."
                 : "Besleme kolları: " + string.Join(
                     "; ",
                     feeds.Select(feed =>
@@ -1193,7 +1193,6 @@ namespace CerGucuSimulasyonu
                             sourceResistanceOhm,
                             lineResistanceOhm));
                 })
-                .Where(feed => feed.DistanceM < 3800)
                 .ToArray();
             double totalConductance = candidates.Sum(feed => feed.Conductance);
             if (totalConductance <= 0)
@@ -1587,7 +1586,7 @@ namespace CerGucuSimulasyonu
                     };
                     if (MessageBox.Show(
                             $"“{itemName}” silinsin mi?",
-                            "Öğeyi sil",
+                            "Öğeyi sil (" + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ")",
                             MessageBoxButton.YesNo,
                             MessageBoxImage.Warning) == MessageBoxResult.Yes)
                     {

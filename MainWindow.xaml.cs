@@ -40,6 +40,12 @@ namespace CerGucuSimulasyonu
         private SimulationData? _hookedData;
         private bool _redrawQueued;
 
+        private readonly Dictionary<TrenKonumu, Border> _trainVisuals = new();
+        private readonly Dictionary<TrafoMerkezi, Border> _substationVisuals = new();
+        private readonly Dictionary<KatenerSeksiyonu, Border> _catenarySectionVisuals = new();
+        private Polyline? _h1Line;
+        private Polyline? _h2Line;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -74,7 +80,7 @@ namespace CerGucuSimulasyonu
             {
                 if (ViewModel.IsSimulationRunning)
                 {
-                    Redraw();
+                    UpdateSimulationVisuals();
                 }
             };
             _uiAnimationTimer.Start();
@@ -308,6 +314,11 @@ namespace CerGucuSimulasyonu
         public void Redraw()
         {
             TrackCanvas.Children.Clear();
+            _trainVisuals.Clear();
+            _substationVisuals.Clear();
+            _catenarySectionVisuals.Clear();
+            _h1Line = null;
+            _h2Line = null;
 
             double hat = ViewModel.Data.HatUzunlugu > 0 ? ViewModel.Data.HatUzunlugu : 15394;
             double trackPx = GetTrackPixelLength();
@@ -571,6 +582,7 @@ namespace CerGucuSimulasyonu
 
                 banner.Child = sp;
                 AttachItemEvents(banner, sek);
+                _catenarySectionVisuals[sek] = banner;
                 Canvas.SetLeft(banner, x1);
                 Canvas.SetTop(banner, 140);
                 TrackCanvas.Children.Add(banner);
@@ -587,6 +599,16 @@ namespace CerGucuSimulasyonu
                 double x = KmToX(ayirici.Konum);
                 bool isSelected = ViewModel.SelectedItem == ayirici;
 
+                string isolatorTooltip = string.Join(Environment.NewLine, new[]
+                {
+                    $"⫽ Seksiyon Ayırıcı: {ayirici.Ad}",
+                    "──────────────────────────────────────────────────",
+                    $"  • Hat Konumu: {ayirici.Konum:0} m (KM {ayirici.Konum / 1000.0:0.000})",
+                    $"  • Ayırıcı Tipi: {ayirici.Tip}",
+                    $"  • Açıklama: {ayirici.Aciklama}",
+                    "  • İşlev: Katener besleme bölgelerini elektriksel olarak birbirinden ayırır veya arıza/bakım durumunda hatları birleştirir."
+                });
+
                 // Hatları kesen izole overlap ayırıcı çizgisi
                 var isolatorLine = new Line
                 {
@@ -598,7 +620,7 @@ namespace CerGucuSimulasyonu
                     StrokeThickness = isSelected ? 2.5 : 1.5,
                     StrokeDashArray = new DoubleCollection { 3, 2 },
                     Tag = ayirici,
-                    ToolTip = $"⫽ {ayirici.Ad}\nKonum: {ayirici.Konum:0} m (KM {ayirici.Konum / 1000.0:0.000})\nTip: {ayirici.Tip}\n{ayirici.Aciklama}"
+                    ToolTip = CreateCalculationToolTip(isolatorTooltip)
                 };
                 AttachItemEvents(isolatorLine, ayirici);
                 TrackCanvas.Children.Add(isolatorLine);
@@ -613,7 +635,7 @@ namespace CerGucuSimulasyonu
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(3),
                     Tag = ayirici,
-                    ToolTip = $"⫽ {ayirici.Ad} ({ayirici.Tip}) | KM {ayirici.Konum / 1000.0:0.000}"
+                    ToolTip = CreateCalculationToolTip(isolatorTooltip)
                 };
 
                 badge.Child = new TextBlock
@@ -645,6 +667,17 @@ namespace CerGucuSimulasyonu
                 var hiz = ViewModel.Data.HizLimitleri[i];
                 double lineOffset = hiz.HatTipi == "H1" ? -8 : 8;
 
+                string speedTooltip = string.Join(Environment.NewLine, new[]
+                {
+                    $"⚡ Hız Sınırı Bölgesi ({hiz.HatTipi})",
+                    "──────────────────────────────────────────────────",
+                    $"  • Azami İzin Verilen Hız: {hiz.Limit:0} km/h",
+                    $"  • Başlangıç Noktası: {hiz.Baslangic:0} m (KM {hiz.Baslangic / 1000.0:0.000})",
+                    $"  • Bitiş Noktası: {hiz.Bitis:0} m (KM {hiz.Bitis / 1000.0:0.000})",
+                    $"  • Bölge Uzunluğu: {Math.Abs(hiz.Bitis - hiz.Baslangic):0} m",
+                    $"  • Geçerli Olduğu Hat: {hiz.HatTipi} ({(hiz.HatTipi == "H1" ? "Darıca → Depo yönü" : "Depo → Darıca yönü")})"
+                });
+
                 var line = new Polyline
                 {
                     Stroke = new SolidColorBrush(Color.FromRgb(56, 189, 248)),
@@ -652,7 +685,7 @@ namespace CerGucuSimulasyonu
                     Opacity = 0.75,
                     StrokeDashArray = new DoubleCollection { 3, 3 },
                     Tag = hiz,
-                    ToolTip = $"Hız Limiti: {hiz.Limit:0} km/h ({hiz.Baslangic:0}m - {hiz.Bitis:0}m) [{hiz.HatTipi}]"
+                    ToolTip = CreateCalculationToolTip(speedTooltip)
                 };
                 AddRegionPathPoints(line, hiz.Baslangic, hiz.Bitis, hiz.HatTipi, lineOffset);
                 AttachItemEvents(line, hiz);
@@ -669,7 +702,8 @@ namespace CerGucuSimulasyonu
                     $"HIZ {hiz.Limit:0} km/h",
                     Color.FromRgb(14, 116, 144),
                     hiz,
-                    labelWidth);
+                    labelWidth,
+                    speedTooltip);
                 AttachItemEvents(badge, hiz);
                 double labelX = KmToX(middlePosition);
                 int lane = AllocateAnnotationLane(
@@ -692,6 +726,19 @@ namespace CerGucuSimulasyonu
                 bool isUp = egim.EgimYuzdesi > 0;
                 bool isDown = egim.EgimYuzdesi < 0;
                 Color colBorder = isUp ? Color.FromRgb(248, 113, 113) : (isDown ? Color.FromRgb(52, 211, 153) : Color.FromRgb(148, 163, 184));
+                string gradeProfile = egim.EgimYuzdesi > 0 ? "↗ Tırmanış (Yokuş Yukarı)" : (egim.EgimYuzdesi < 0 ? "↘ İniş (Yokuş Aşağı)" : "➡ Düz Hat");
+
+                string slopeTooltip = string.Join(Environment.NewLine, new[]
+                {
+                    $"📐 Hat Eğim Bölgesi ({egim.HatTipi})",
+                    "──────────────────────────────────────────────────",
+                    $"  • Eğim Oranı: %{Math.Abs(egim.EgimYuzdesi):0.##} ({egim.AciDerece:0.##}°)",
+                    $"  • Eğim Profili: {gradeProfile}",
+                    $"  • Başlangıç Noktası: {egim.Baslangic:0} m (KM {egim.Baslangic / 1000.0:0.000})",
+                    $"  • Bitiş Noktası: {egim.Bitis:0} m (KM {egim.Bitis / 1000.0:0.000})",
+                    $"  • Eğim Bölgesi Uzunluğu: {egim.Uzunluk:0} m",
+                    $"  • Geçerli Olduğu Hat: {egim.HatTipi} ({(egim.HatTipi == "H1" ? "Darıca → Depo yönü" : "Depo → Darıca yönü")})"
+                });
 
                 var slopePath = new Polyline
                 {
@@ -701,7 +748,7 @@ namespace CerGucuSimulasyonu
                     StrokeStartLineCap = PenLineCap.Round,
                     StrokeEndLineCap = PenLineCap.Round,
                     Tag = egim,
-                    ToolTip = $"📐 Eğim Bölgesi ({egim.HatTipi}): {egim.AciDerece:0.##}° {egim.Yon}, %{Math.Abs(egim.EgimYuzdesi):0.###} | {egim.Baslangic:0}m - {egim.Bitis:0}m ({egim.Uzunluk:0}m)"
+                    ToolTip = CreateCalculationToolTip(slopeTooltip)
                 };
                 AddRegionPathPoints(slopePath, egim.Baslangic, egim.Bitis, egim.HatTipi, 0);
                 AttachItemEvents(slopePath, egim);
@@ -719,7 +766,8 @@ namespace CerGucuSimulasyonu
                     $"EĞİM {arrowSymbol} %{Math.Abs(egim.EgimYuzdesi):0.#}",
                     isUp ? Color.FromRgb(153, 27, 27) : Color.FromRgb(6, 95, 70),
                     egim,
-                    labelWidth);
+                    labelWidth,
+                    slopeTooltip);
                 AttachItemEvents(label, egim);
                 double labelX = KmToX(middlePosition);
                 int lane = AllocateAnnotationLane(
@@ -748,11 +796,19 @@ namespace CerGucuSimulasyonu
                 Color curveColor = kurp.HatTipi == "H1"
                     ? Color.FromRgb(178, 126, 194)
                     : Color.FromRgb(197, 161, 82);
-                string tooltip =
-                    $"↪ {kurp.HatTipi} kurbu | R={kurp.Yaricap:0} m | {kurp.Baslangic:0}–{kurp.Bitis:0} m\n" +
-                    (kurp.Yon == "Belirsiz"
-                        ? "Raporda gerçek dönüş yönü verilmemiştir; haritadaki yön ve kıvrım yalnızca güzergâhı okunur kılmak için şematiktir."
-                        : $"Dönüş yönü: {kurp.Yon} (H1 yönüne göre).");
+
+                string curveDir = kurp.Yon == "Belirsiz" ? "Standart Hat Kurp Dönüşü" : $"{kurp.Yon} Yönlü Dönüş";
+                string curveTooltip = string.Join(Environment.NewLine, new[]
+                {
+                    $"↪ Demiryolu Hat Kurbu ({kurp.HatTipi})",
+                    "──────────────────────────────────────────────────",
+                    $"  • Kurp Yarıçapı: R = {kurp.Yaricap:0} m",
+                    $"  • Dönüş Yönü: {curveDir}",
+                    $"  • Başlangıç Konumu: {curveStart:0} m (KM {curveStart / 1000.0:0.000})",
+                    $"  • Bitiş Konumu: {curveEnd:0} m (KM {curveEnd / 1000.0:0.000})",
+                    $"  • Kurp Uzunluğu: {Math.Abs(curveEnd - curveStart):0} m",
+                    $"  • Geçerli Olduğu Hat: {kurp.HatTipi} ({(kurp.HatTipi == "H1" ? "Darıca → Depo yönü" : "Depo → Darıca yönü")})"
+                });
 
                 string track = kurp.HatTipi;
                 var curveHighlight = new Polyline
@@ -763,7 +819,7 @@ namespace CerGucuSimulasyonu
                     StrokeStartLineCap = PenLineCap.Round,
                     StrokeEndLineCap = PenLineCap.Round,
                     Tag = kurp,
-                    ToolTip = tooltip
+                    ToolTip = CreateCalculationToolTip(curveTooltip)
                 };
                 double stepM = Math.Max(10, (curveEnd - curveStart) / 32);
                 for (double position = curveStart; position < curveEnd; position += stepM)
@@ -790,7 +846,7 @@ namespace CerGucuSimulasyonu
                         : Color.FromRgb(92, 75, 38),
                     kurp,
                     150,
-                    tooltip);
+                    curveTooltip);
                 AttachItemEvents(curveLabel, kurp);
                 double labelX = KmToX(middlePosition);
                 int lane = AllocateAnnotationLane(
@@ -819,8 +875,15 @@ namespace CerGucuSimulasyonu
                 AttachItemEvents(boundary, curve);
                 TrackCanvas.Children.Add(boundary);
 
-                static string tooltipFor(HatKurbu item) =>
-                    $"{item.HatTipi} kurbu sınırı: {item.Baslangic:0}–{item.Bitis:0} m";
+                static ToolTip tooltipFor(HatKurbu item) =>
+                    CreateCalculationToolTip(string.Join(Environment.NewLine, new[]
+                    {
+                        $"↪ Kurp Sınır Noktası ({item.HatTipi})",
+                        "──────────────────────────────────────────────────",
+                        $"  • Konum Aralığı: {item.Baslangic:0}–{item.Bitis:0} m (KM {item.Baslangic / 1000.0:0.000} – {item.Bitis / 1000.0:0.000})",
+                        $"  • İlgili Hat: {item.HatTipi}",
+                        $"  • Kurp Yarıçapı: R = {item.Yaricap:0} m"
+                    }));
             }
         }
 
@@ -841,7 +904,7 @@ namespace CerGucuSimulasyonu
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
                 Tag = item,
-                ToolTip = toolTip,
+                ToolTip = toolTip != null ? CreateCalculationToolTip(toolTip) : null,
                 Child = new TextBlock
                 {
                     Text = text,
@@ -920,169 +983,144 @@ namespace CerGucuSimulasyonu
             double voltageV = train.KatenerGerilimiV;
             double pantographPowerKw = train.AnlikPantografGucuKw;
             double tractionPowerKw = train.CekilenGucKw;
-            double pantographCalculatedCurrentA = SimulationFormulas.CurrentA(
-                pantographPowerKw,
-                voltageV);
-            double tractionCalculatedCurrentA = SimulationFormulas.CurrentA(
-                tractionPowerKw,
-                voltageV);
             double auxiliaryPowerKw = SimulationFormulas.AuxiliaryPowerKw(
-                ViewModel.Data.Tren.YardimciGuc > 0
-                    ? ViewModel.Data.Tren.YardimciGuc
-                    : 300.0,
+                ViewModel.Data.Tren.YardimciGuc > 0 ? ViewModel.Data.Tren.YardimciGuc : 300.0,
                 ViewModel.Data.Tren.YardimciGucKullanimOrani);
-            double auxiliaryUtilizationRatio = Math.Clamp(
-                ViewModel.Data.Tren.YardimciGucKullanimOrani,
-                0,
-                1);
-            double efficiency = ViewModel.Data.Tren.TrenVerimi > 0
-                ? SimulationFormulas.PercentToRatio(ViewModel.Data.Tren.TrenVerimi)
-                : 0.85;
-            double tractionPowerFromEffortKw = SimulationFormulas.TractionElectricalPowerKw(
-                train.AnlikCekisKuvvetiKn,
-                train.AnlikHiz,
-                efficiency);
-            double regenerativePowerFromEffortKw = SimulationFormulas.RegenerativeElectricalPowerKw(
-                train.AnlikRejeneratifFrenKuvvetiKn,
-                train.AnlikHiz,
-                efficiency);
-            double netPantographPowerFromEffortKw = SimulationFormulas.NetPantographPowerKw(
-                tractionPowerFromEffortKw,
-                auxiliaryPowerKw,
-                regenerativePowerFromEffortKw);
-            double maximumTractionCurrentA = ViewModel.Data.Tren.MaximumTractionCurrentA(voltageV);
-            double maximumRegenerativeCurrentA = ViewModel.Data.Tren.MaximumRegenerativeCurrentA(voltageV);
-            double tractionCurveForceKn = ViewModel.Data.Tren.TractionEffortAtSpeedKn(train.AnlikHiz);
-            double regenerativeCurveForceKn =
-                ViewModel.Data.Tren.RegenerativeBrakeEffortAtSpeedKn(train.AnlikHiz);
-            double currentLimitedTractionForceKn = ViewModel.Data.Tren.MaximumTractionForceKn(
-                train.AnlikHiz,
-                voltageV,
-                auxiliaryPowerKw);
-            double currentLimitedRegenerativeForceKn =
-                ViewModel.Data.Tren.MaximumRegenerativeBrakeForceKn(train.AnlikHiz, voltageV);
-            double calculatedVoltageV = CalculatePantographVoltageForTooltip(train);
+
+            string lineDescription = train.HatTipi == "H1" ? "H1 (Darıca → Depo yönü)" : "H2 (Depo → Darıca yönü)";
+            string directionSymbol = train.Yon == "ileri" ? "İleri ➔" : "Geri ⬅";
+            string brakeDescription = ExplainBrakeState(train);
+            string feedsSummary = BuildFriendlyPantographFeeds(train);
 
             return string.Join(Environment.NewLine, new[]
             {
-                $"🚃 {train.TrenAdi} (#{train.Id}) — canlı elektrik hesabı",
-                $"Konum: {train.Konum:0.0} m | Hat: {train.HatTipi} | Hız: {train.AnlikHiz:0.0} km/h",
-                $"İşletim durumu: {train.IsletimDurumu} | Kontrol: {train.Durum}",
-                $"Fren geçişi: {MechanicalBrakeTooltip(train)}",
+                $"🚆 Tren Bilgileri: {train.TrenAdi} (Set No: #{train.Id})",
+                "──────────────────────────────────────────────────",
+                "Genel İşletim Bilgileri:",
+                $"  • Hat: {lineDescription}",
+                $"  • Konum: {train.Konum:0} m (KM {train.Konum / 1000.0:0.000})",
+                $"  • Seyir Hızı: {train.AnlikHiz:0.0} km/h (İvme: {train.Ivme:+0.00;-0.00;0.00} m/s²)",
+                $"  • Hareket Yönü: {directionSymbol}",
+                $"  • İşletim Durumu: {train.IsletimDurumu} ({train.Durum})",
+                $"  • Yolcu Sayısı: {train.YolcuSayisi} kişi",
+                $"  • Bir Sonraki İstasyon: {train.SonrakiIstasyon} ({train.SonrakiIstasyonMesafe:0} m mesafe)",
                 "",
-                "PANTOGRAF (yardımcılar dahil net değer)",
-                $"U_pant: {voltageV:0.0} V (besleme merkezleri + hat düşümü çözümünden)",
-                $"P_pant: {pantographPowerKw:0.0} kW = {tractionPowerFromEffortKw:0.0} + {auxiliaryPowerKw:0.0} − {regenerativePowerFromEffortKw:0.0} kW (hesap kontrolü: {netPantographPowerFromEffortKw:0.0} kW)",
-                $"I_pant hesabı: P×1000/U = {pantographPowerKw:0.0}×1000/{voltageV:0.0} = {pantographCalculatedCurrentA:0.0} A",
-                $"Simülasyonda kayıtlı I_pant: {train.AnlikPantografAkimiA:0.0} A",
+                "Elektriksel Güç ve Akım Değerleri:",
+                $"  • Katener Gerilimi: {voltageV:0.0} V",
+                $"  • Pantograf Net Gücü: {FormatSafeNumber(pantographPowerKw)} kW",
+                $"  • Pantograf Akımı: {FormatSafeNumber(train.AnlikPantografAkimiA)} A",
+                $"  • Rejeneratif Akım (Üretim): {FormatSafeNumber(train.AnlikRejeneratifAkimiA)} A",
+                $"  • Cer Motoru Gücü: {FormatSafeNumber(tractionPowerKw)} kW",
+                $"  • Motor Akımı (Çekiş/Fren): {FormatSafeNumber(train.CekilenAkimA)} A",
+                $"  • Yardımcı Sistem Gücü: {FormatSafeNumber(auxiliaryPowerKw)} kW (İklimlendirme ve aydınlatma)",
                 "",
-                "CER MOTORU (rejenerasyonda işaret eksi)",
-                $"P_motor,net: {tractionPowerKw:0.0} kW = {tractionPowerFromEffortKw:0.0} − {regenerativePowerFromEffortKw:0.0} kW",
-                $"I_motor hesabı: P×1000/U = {tractionPowerKw:0.0}×1000/{voltageV:0.0} = {tractionCalculatedCurrentA:0.0} A",
-                $"Simülasyonda kayıtlı I_motor: {train.CekilenAkimA:0.0} A",
-                $"Gerçek kuvvetler: F_çekiş={train.AnlikCekisKuvvetiKn:0.0} kN, F_fren={train.AnlikRejeneratifFrenKuvvetiKn:0.0} kN",
-                $"Güç hesabı: P_çekiş=F×v/η, P_rejenerasyon=F_fren×v×η; v={SimulationFormulas.SpeedMetersPerSecond(train.AnlikHiz):0.000} m/s, η={efficiency:P0}",
+                "Kuvvet ve Fren Durumu:",
+                $"  • Uygulanan Çekiş Kuvveti: {train.AnlikCekisKuvvetiKn:0.0} kN",
+                $"  • Rejeneratif Fren Kuvveti: {train.AnlikRejeneratifFrenKuvvetiKn:0.0} kN",
+                $"  • Frenleme Modu: {brakeDescription}",
                 "",
-                "BU HIZ VE GERİLİMDE EĞRİ SINIRLARI (dört araçlı set)",
-                $"Çekiş eğrisi: F≤{tractionCurveForceKn:0.0} kN; akım sınırı {maximumTractionCurrentA:0} A; akım/güç sınırlı F≤{currentLimitedTractionForceKn:0.0} kN",
-                $"Rejeneratif fren eğrisi: F≤{regenerativeCurveForceKn:0.0} kN; akım sınırı {maximumRegenerativeCurrentA:0} A; akım/güç sınırlı F≤{currentLimitedRegenerativeForceKn:0.0} kN",
-                $"Yardımcı güç: {auxiliaryPowerKw:0.0} kW (anma {ViewModel.Data.Tren.YardimciGuc:0.0} kW × {auxiliaryUtilizationRatio:P0} kullanım)",
-                "",
-                "PANTOGRAF GERİLİMİ",
-                $"Çözüm: U_tren = Σ[wᵢ×(U_TM,i − I_tren×wᵢ×R_hat,i)]; mevcut parametrelerle kontrol hesabı ≈ {calculatedVoltageV:0.0} V",
-                BuildPantographFeedDetails(train),
-                $"Hat direnci: (katener {ViewModel.Data.CerKatener.RijitKatenerKmDirenci:0.###} + ray {ViewModel.Data.CerKatener.NormalRayKmDirenci:0.###}) mΩ/km; pantograf akımı çözüm boyunca güncellenir.",
-                "Not: Raporda rejeneratif fren eğrisi var, ayrı motor-freni eğrisi yok; motor freni durumu rejenerasyon akımı oluşmayan fren talebini gösterir.",
-                $"Limit: {train.LimitStatus} | İvme: {train.Ivme:0.00} m/s² | Yolcu: {train.YolcuSayisi} | Sonraki istasyon: {train.SonrakiIstasyon} ({train.SonrakiIstasyonMesafe:0} m)"
+                "Enerji Besleme ve Standart Uyumu:",
+                $"  • Besleme Kaynakları: {feedsSummary}",
+                $"  • Standart Limit Durumu: {train.LimitStatus}"
             });
         }
 
-        private static string MechanicalBrakeTooltip(TrenKonumu train)
+        private static string FormatSafeNumber(double value, string format = "0.0")
+        {
+            if (Math.Abs(value) < 0.05) return "0.0";
+            return value.ToString(format);
+        }
+
+        private static string ExplainBrakeState(TrenKonumu train)
         {
             if (train.IsletimDurumu == "MEKANİK FREN")
             {
-                return "5 km/h altında rejenerasyon devre dışı; mekanik fren";
+                return "Mekanik sürtünmeli fren aktif (Düşük hız duruş bölgesi)";
             }
 
             if (train.IsletimDurumu.StartsWith("REJENERATİF FREN", StringComparison.Ordinal))
             {
-                return "5 km/h ve üstünde rejeneratif fren eğrisi";
+                return "Rejeneratif fren devrede (Geri kazanılan enerji katener hattına aktarılıyor)";
             }
 
-            return train.IsletimDurumu == "MOTOR FRENİ"
-                ? "Rejeneratif güç akışı yok; ayrı motor-freni eğrisi raporda belirtilmiyor"
-                : "Aktif frenleme yok";
+            if (train.IsletimDurumu == "MOTOR FRENİ")
+            {
+                return "Elektrik motor freni aktif";
+            }
+
+            return "Aktif frenleme yok (Normal seyir veya çekiş modunda)";
+        }
+
+        private string BuildFriendlyPantographFeeds(TrenKonumu train)
+        {
+            var feeds = GetPantographFeedsForTooltip(train);
+            if (feeds.Length == 0)
+            {
+                return "Aktif besleme menzilinde trafo merkezi bulunmuyor";
+            }
+
+            return string.Join(", ", feeds.Select(f =>
+                $"{f.Substation.Ad} ({f.DistanceM:0} m, %{f.Weight * 100:0.0} yük payı)"));
         }
 
         private string BuildSubstationElectricalTooltip(TrafoMerkezi substation)
         {
-            double transformerResistanceMilliOhm = substation.Direnc > 0
-                ? substation.Direnc
-                : ViewModel.Data.CerKatener.TrafoIcDirenci;
-            double sourceResistanceOhm = SimulationFormulas.SourceResistanceOhm(
-                transformerResistanceMilliOhm,
-                substation.FiderKabloDirenci,
-                substation.GeriDonusKabloDirenci);
-            double nominalVoltageV = ViewModel.Data.CerKatener.YuksuzDcBaraGerilimi > 0
-                ? ViewModel.Data.CerKatener.YuksuzDcBaraGerilimi
-                : 1620;
-            double maximumVoltageV = ViewModel.Data.Tren.RegenerativeVoltageCutoffV(
-                ViewModel.Data.Tren.MaksGerilim);
-            double powerFromReadingsKw = SimulationFormulas.DcPowerKw(
-                substation.AnlikAkimA,
-                substation.AnlikGerilimV);
             double ratedRectifierPowerKw = ViewModel.Data.CerKatener.DogrultucuGucu > 0
                 ? ViewModel.Data.CerKatener.DogrultucuGucu
                 : 3000;
             double ratedTransformerPowerKva = ViewModel.Data.CerKatener.TrafoGucu > 0
                 ? ViewModel.Data.CerKatener.TrafoGucu
                 : 3300;
-            double calculatedRectifierLoadPercent = SimulationFormulas.LoadPercent(
-                substation.AnlikDogrultucuGucKw,
-                ratedRectifierPowerKw);
-            double calculatedTransformerLoadPercent = SimulationFormulas.RatedLoadPercent(
-                substation.AnlikAcGorunurGucKva,
-                ratedTransformerPowerKva);
-            double maximumRectifierCurrentA = ratedRectifierPowerKw * 1000.0 /
-                                              Math.Max(1, nominalVoltageV);
-            double calculatedRectifierCurrentA = SimulationFormulas.DiodeRectifierOutputCurrentA(
-                nominalVoltageV,
-                substation.AnlikGerilimV,
-                sourceResistanceOhm,
-                maximumRectifierCurrentA);
-            double acFrequencyHz = ViewModel.Data.CerKatener.AcFrekansiHz;
-            double dcBusCapacitanceF = ViewModel.Data.CerKatener.DcBaraEsdegerKapasitansiFarad;
-            double powerFactor = ViewModel.Data.CerKatener.DogrultucuGucFaktoru;
-            double transformerEfficiency = ViewModel.Data.CerKatener.TrafoVerimiYuzde / 100.0;
-            double rectifierEfficiency = ViewModel.Data.CerKatener.DogrultucuVerimiYuzde / 100.0;
             double primaryVoltageKv = ViewModel.Data.CerKatener.TrafoPrimerGerilimiKv;
 
-            return string.Join(Environment.NewLine, new[]
+            bool isTripped = substation.DcKesiciAcik || substation.Durum == "DC KESİCİ AÇILDI";
+            string currentFlowNote = isTripped
+                ? "DC KESİCİ AÇILDI - Besleme kesildi"
+                : (substation.AnlikAkimA >= 0
+                    ? "Katener hattına enerji sağlanıyor"
+                    : "Hattan rejeneratif enerji geri alınıyor");
+
+            var lines = new List<string>
             {
-                $"⚡ Trafo Merkezi: {substation.Ad}",
-                $"Konum: H1 {substation.DilasKonumuH1:0.0} m | H2 {substation.DilasKonumuH2:0.0} m | İstasyon: {substation.Istasyon}",
+                isTripped ? $"🚨 Trafo Merkezi: {substation.Ad} [DC KESİCİ AÇILDI!]" : $"⚡ Trafo Merkezi: {substation.Ad}",
+                "──────────────────────────────────────────────────"
+            };
+
+            if (isTripped)
+            {
+                lines.Add("⚠️ DC KESİCİ KORUMA DURUMU:");
+                lines.Add($"  • Koruma Açma Nedeni: {substation.DcKesiciAcmaNedeni}");
+                lines.Add($"  • Açma Zamanı: {substation.DcKesiciAcmaZamaniS:0.0} s");
+                lines.Add("  • Besleme Durumu: HAT BESLEMESİ KESİLDİ");
+                lines.Add("  • Yük Aktarımı: Diğer aktif trafo merkezleri hattı besliyor");
+                lines.Add("");
+            }
+
+            lines.AddRange(new[]
+            {
+                "Tesis ve İşletim Bilgileri:",
+                $"  • Hat Konumu: H1: {substation.DilasKonumuH1:0} m | H2: {substation.DilasKonumuH2:0} m (KM {substation.DilasKonumuH1 / 1000.0:0.000})",
+                $"  • İlgili İstasyon: {substation.Istasyon}",
+                $"  • Tesis İşletme Durumu: {substation.Durum}",
+                $"  • Beslediği Aktif Tren Sayısı: {substation.BeslenenTrenSayisi} adet",
+                $"  • Standart Güvenlik Durumu: {substation.LimitStatus}",
                 "",
-                "ANLIK ÖLÇÜLEN / ÇÖZÜLEN DEĞERLER",
-                $"Bara gerilimi U_TM: {substation.AnlikGerilimV:0.0} V",
-                $"Net tren akımı I_TM: {substation.AnlikAkimA:0.0} A (pozitif tüketim, negatif rejeneratif enjeksiyon)",
-                $"Güç P_TM: {substation.AnlikGucKw:0.0} kW; U×I/1000 kontrolü: {powerFromReadingsKw:0.0} kW",
-                $"Doğrultucu DC çıkış: {substation.AnlikDogrultucuGucKw:0.0} kW, {substation.AnlikDogrultucuAkimiA:0.0} A; iki köprünün her biri: {substation.AnlikKopruDogrultucuGucuKw:0.0} kW, {substation.AnlikKopruDogrultucuAkimiA:0.0} A",
-                $"12-pulse dalgalanma temel frekansı: 12×{acFrequencyHz:0.##}={substation.AnlikDcDalgalanmaFrekansiHz:0.0} Hz; anahtarlama dalgalanması ayrı çözülmez",
-                $"Doğrultucu yükü: %{substation.YuklenmeYuzdesi:0.0} (kontrol %{calculatedRectifierLoadPercent:0.0}); trafo yükü: %{substation.TrafoYuklenmeYuzdesi:0.0} (kontrol %{calculatedTransformerLoadPercent:0.0})",
-                $"AC girişi: P={substation.AnlikAcGucKw:0.0} kW, S={substation.AnlikAcGorunurGucKva:0.0} kVA, I={substation.AnlikAcAkimiA:0.0} A",
+                "DC Cer Çıkış Değerleri:",
+                $"  • DC Bara Gerilimi: {FormatSafeNumber(substation.AnlikGerilimV)} V",
+                $"  • Çıkış Cer Akımı: {FormatSafeNumber(substation.AnlikDogrultucuAkimiA)} A ({currentFlowNote})",
+                $"  • Çıkış Cer Gücü: {FormatSafeNumber(substation.AnlikDogrultucuGucKw)} kW",
+                $"  • Doğrultucu Yüklenme Oranı: %{FormatSafeNumber(substation.YuklenmeYuzdesi)} (Nominal Kapasite: {ratedRectifierPowerKw:0} kW)",
+                $"  • Doğrultucu Köprü Dağılımı: 2 x {FormatSafeNumber(substation.AnlikKopruDogrultucuGucuKw)} kW ({FormatSafeNumber(substation.AnlikKopruDogrultucuAkimiA)} A)",
                 "",
-                "KULLANILAN HESAPLAR VE GİRDİLER",
-                $"I_rectifier=max(0,min(I_anma,(U₀−U_DC)/R_kaynak))={calculatedRectifierCurrentA:0.0} A; tek yönlü diyot ters akımı engeller; I_anma={maximumRectifierCurrentA:0.0} A",
-                $"C_DC×dU_DC/dt=I_rectifier−I_tren,net; C_DC={dcBusCapacitanceF:0.###} F (düzenlenebilir varsayım, belgede yok). Rejeneratif fazlalık DC barayı şarj eder.",
-                $"R_kaynak = (R_trafo + R_fider + R_dönüş)/1000 = ({transformerResistanceMilliOhm:0.0} + {substation.FiderKabloDirenci:0.0} + {substation.GeriDonusKabloDirenci:0.0}) mΩ = {sourceResistanceOhm:0.000000} Ω",
-                $"P_DC,doğrultucu=U_DC×I_rectifier; P_AC=P_DC/(η_doğrultucu×η_trafo)={substation.AnlikDogrultucuGucKw:0.0}/({rectifierEfficiency:0.000}×{transformerEfficiency:0.000}) kW",
-                $"S_AC=P_AC/cosφ; I_AC=S_AC/(√3×U_LL); varsayımlar: {primaryVoltageKv:0.##} kV, cosφ={powerFactor:0.00}, η_doğrultucu={rectifierEfficiency:P1}, η_trafo={transformerEfficiency:P1}",
-                $"Anma değerleri: doğrultucu {ratedRectifierPowerKw:0.0} kW; trafo {ratedTransformerPowerKva:0.0} kVA",
-                $"I_TM,hesap = Σ(I_tren×w_TM); w_TM,tren = G_TM/ΣG, G=1/(R_kaynak+R_hat). Tren besleme payları mesafe ve direnç ağırlıklı çözülür.",
-                $"Elektriksel zaman adımı ≤0,05 s; pantograf üst sınırı {maximumVoltageV:0.0} V. AC dalgalanması ve fren kıyıcısı modellenmez.",
-                "VLD ray-toprak erişilebilir gerilimini izler; bunun için ayrı ray-toprak ağı gerekir ve bu modelde yoktur.",
-                $"Beslenen tren: {substation.BeslenenTrenSayisi} | Durum: {substation.Durum} | Limit: {substation.LimitStatus}"
+                "AC Şebeke Giriş Değerleri:",
+                $"  • Şebeke Gerilimi (Primer): {primaryVoltageKv:0.##} kV AC (50 Hz)",
+                $"  • AC Aktif Güç Tüketimi: {FormatSafeNumber(substation.AnlikAcGucKw)} kW",
+                $"  • AC Görünür Güç: {FormatSafeNumber(substation.AnlikAcGorunurGucKva)} kVA",
+                $"  • Çekilen Şebeke Akımı: {FormatSafeNumber(substation.AnlikAcAkimiA)} A",
+                $"  • Cer Trafosu Yüklenme Oranı: %{FormatSafeNumber(substation.TrafoYuklenmeYuzdesi)} (Nominal Kapasite: {ratedTransformerPowerKva:0} kVA)"
             });
+
+            return string.Join(Environment.NewLine, lines);
         }
 
         private string BuildTrackElectricalTooltip(
@@ -1100,29 +1138,41 @@ namespace CerGucuSimulasyonu
                 .ToArray();
             double totalPowerKw = SimulationFormulas.TotalPantographPowerKw(trains);
             double totalCurrentA = SimulationFormulas.TotalPantographCurrentA(trains);
-            double averageVoltageV = SimulationFormulas.AveragePantographVoltageV(trains);
-            string trainDetails = trains.Length == 0
-                ? "Bu ray aralığında aktif tren yok."
+            double averageVoltageV = trains.Length > 0
+                ? SimulationFormulas.AveragePantographVoltageV(trains)
+                : 1500.0;
+
+            string lineDirection = line == "H1" ? "H1 Hattı (Darıca → Depo yönü)" : "H2 Hattı (Depo → Darıca yönü)";
+            string rangeText = startPositionM.HasValue && endPositionM.HasValue
+                ? $"{startPositionM.Value:0} m – {endPositionM.Value:0} m (KM {startPositionM.Value / 1000.0:0.000} – {endPositionM.Value / 1000.0:0.000})"
+                : "Hattın Tamamı (0 m – 15.394 m)";
+            string lengthText = startPositionM.HasValue && endPositionM.HasValue
+                ? $"{Math.Abs(endPositionM.Value - startPositionM.Value):0} m"
+                : "15.394 m";
+
+            string trainsSection = trains.Length == 0
+                ? "  • Bu bölgede şu anda seyir halinde tren bulunmamaktadır."
                 : string.Join(Environment.NewLine, trains.Select(train =>
-                    $"• {train.TrenAdi}: U={train.KatenerGerilimiV:0.0} V, " +
-                    $"P_pant={train.AnlikPantografGucuKw:0.0} kW, " +
-                    $"I_pant={train.AnlikPantografAkimiA:0.0} A"));
+                    $"  • {train.TrenAdi}: Konum: {train.Konum:0} m | Hız: {train.AnlikHiz:0.0} km/h | Gerilim: {train.KatenerGerilimiV:0.0} V | Güç: {train.AnlikPantografGucuKw:0.0} kW | Akım: {train.AnlikPantografAkimiA:0.0} A"));
 
             return string.Join(Environment.NewLine, new[]
             {
-                $"🛤 {title} ({line})",
-                startPositionM.HasValue && endPositionM.HasValue
-                    ? $"Aralık: {startPositionM.Value:0.0}–{endPositionM.Value:0.0} m | Besleme merkezleri: {feedingSubstations}"
-                    : "Aralık: hattın tamamı",
+                $"🛤 Hat ve Katener Bilgisi: {title} ({line})",
+                "──────────────────────────────────────────────────",
+                "Bölge ve Hat Kapsamı:",
+                $"  • Hat: {lineDirection}",
+                $"  • Konum Aralığı: {rangeText}",
+                $"  • Bölge Uzunluğu: {lengthText}",
+                $"  • Besleme Merkezleri: {(string.IsNullOrWhiteSpace(feedingSubstations) ? "Hat Boyu Trafo Merkezleri" : feedingSubstations)}",
+                $"  • Bölgedeki Tren Sayısı: {trains.Length} adet",
                 "",
-                "BU ARALIKTAKİ TREN PANTOGRAF TOPLAMI",
-                $"ΣP_pant = ΣP_i = {totalPowerKw:0.0} kW (her tren için çekiş + yardımcı − rejenerasyon)",
-                $"ΣI_pant = Σ(P_i×1000/U_i) ≈ {totalCurrentA:0.0} A",
-                $"U_ortalama = ΣU_i/N = {averageVoltageV:0.0} V | Tren sayısı: {trains.Length}",
+                "Anlık Elektriksel Yük Durumu:",
+                $"  • Toplam Pantograf Gücü: {totalPowerKw:0.0} kW",
+                $"  • Toplam Hat Akımı: {totalCurrentA:0.0} A",
+                $"  • Ortalama Katener Gerilimi: {averageVoltageV:0.0} V",
                 "",
-                trainDetails,
-                "",
-                "Not: Bu değerler aralıkta bulunan trenlerin pantograf ölçümlerinin toplam/ortalamasıdır; ray kesitinde bağımsız akım ölçümü değildir."
+                "Bölgedeki Aktif Trenler:",
+                trainsSection
             });
         }
 
@@ -1143,20 +1193,6 @@ namespace CerGucuSimulasyonu
                     feed.LineResistanceOhm)).ToArray(),
                 train.AnlikPantografAkimiA,
                 maximumVoltageV);
-        }
-
-        private string BuildPantographFeedDetails(TrenKonumu train)
-        {
-            var feeds = GetPantographFeedsForTooltip(train);
-            return feeds.Length == 0
-                ? "Aktif ve 3.8 km erişim sınırında besleyen trafo bulunmuyor."
-                : "Besleme kolları: " + string.Join(
-                    "; ",
-                    feeds.Select(feed =>
-                        $"{feed.Substation.Ad}: w={feed.Weight:0.000}, " +
-                        $"U_TM={feed.Substation.AnlikGerilimV:0.0} V, " +
-                        $"d={feed.DistanceM:0} m, R_kaynak={feed.SourceResistanceOhm:0.000000} Ω, " +
-                        $"R_hat={feed.LineResistanceOhm:0.000000} Ω"));
         }
 
         private (TrafoMerkezi Substation, double Weight, double DistanceM,
@@ -1193,7 +1229,6 @@ namespace CerGucuSimulasyonu
                             sourceResistanceOhm,
                             lineResistanceOhm));
                 })
-                .Where(feed => feed.DistanceM < 3800)
                 .ToArray();
             double totalConductance = candidates.Sum(feed => feed.Conductance);
             if (totalConductance <= 0)
@@ -1213,30 +1248,242 @@ namespace CerGucuSimulasyonu
         {
             var tooltip = new ToolTip
             {
-                Content = new ScrollViewer
-                {
-                    MaxWidth = 560,
-                    MaxHeight = 440,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                    Content = new TextBlock
-                    {
-                        Text = content,
-                        TextWrapping = TextWrapping.Wrap,
-                        FontFamily = new FontFamily("Consolas"),
-                        FontSize = 12,
-                        Foreground = Brushes.White,
-                        MaxWidth = 530
-                    }
-                },
+                Content = content,
                 Background = new SolidColorBrush(Color.FromRgb(20, 24, 39)),
                 Foreground = Brushes.White,
                 BorderBrush = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(10),
+                Padding = new Thickness(14, 12, 14, 12),
                 Placement = System.Windows.Controls.Primitives.PlacementMode.Mouse
             };
             return tooltip;
+        }
+
+        private static void UpdateCalculationToolTipText(ToolTip tooltip, string newContent)
+        {
+            if (tooltip.Content is string currentStr)
+            {
+                if (currentStr != newContent)
+                {
+                    tooltip.Content = newContent;
+                }
+            }
+            else
+            {
+                tooltip.Content = newContent;
+            }
+        }
+
+        private void RefreshItemToolTip(FrameworkElement element, object itemData)
+        {
+            string? newContent = itemData switch
+            {
+                TrenKonumu train => BuildTrainElectricalTooltip(train),
+                TrafoMerkezi tm => BuildSubstationElectricalTooltip(tm),
+                KatenerSeksiyonu sek => BuildTrackElectricalTooltip(
+                    sek.HatTipi,
+                    sek.BaslangicKm,
+                    sek.BitisKm,
+                    $"Katener seksiyonu: {sek.Ad}",
+                    sek.BesleyenTrafolar),
+                Istasyon ist => string.Join(Environment.NewLine, new[]
+                {
+                    $"🚉 Yolcu İstasyonu: {ist.Ad} ({ist.KisaAd})",
+                    "──────────────────────────────────────────────────",
+                    $"  • İstasyon Konumu: {ist.H1OrtaNokta:0.#} m (KM {ist.H1OrtaNokta / 1000.0:0.000})",
+                    $"  • Peron Uzunluğu: {ist.Uzunluk:0} m (H1 ve H2 hatlarında karşılıklı)",
+                    $"  • Yaklaşan Trenler: {(string.IsNullOrWhiteSpace(ist.YaklasanTrenler) ? "Şu anda yaklaşan tren bulunmuyor" : ist.YaklasanTrenler)}",
+                    "  • İstasyon Yapısı: Çift hatlı, karşılıklı peronlu yolcu istasyonu"
+                }),
+                _ => null
+            };
+
+            if (newContent != null)
+            {
+                if (element.ToolTip is ToolTip tt)
+                {
+                    UpdateCalculationToolTipText(tt, newContent);
+                }
+                else
+                {
+                    element.ToolTip = CreateCalculationToolTip(newContent);
+                }
+            }
+        }
+
+        private void UpdateSimulationVisuals()
+        {
+            if (_isDragging) return;
+
+            if (_trainVisuals.Count != ViewModel.Data.Trenler.Count ||
+                _substationVisuals.Count != ViewModel.Data.TrafoMerkezleri.Count ||
+                TrackCanvas.Children.Count == 0)
+            {
+                Redraw();
+                return;
+            }
+
+            // Trenleri güncelle
+            for (int i = 0; i < ViewModel.Data.Trenler.Count; i++)
+            {
+                var tren = ViewModel.Data.Trenler[i];
+                if (!_trainVisuals.TryGetValue(tren, out var trainBox))
+                {
+                    Redraw();
+                    return;
+                }
+
+                double x = KmToX(tren.Konum);
+                double y = GetTrackY(tren.Konum, tren.HatTipi);
+                bool isH1 = tren.HatTipi == "H1";
+                bool isSelected = ViewModel.SelectedItem == tren;
+
+                Color bodyColor = tren.IsOutOfSpec
+                    ? Color.FromRgb(220, 38, 38)
+                    : tren.NeedsLimitReview
+                        ? Color.FromRgb(245, 158, 11)
+                        : isH1
+                            ? Color.FromRgb(250, 204, 21)
+                            : Color.FromRgb(251, 146, 60);
+
+                double trainLengthPx = MetersToPixels(ViewModel.Data.Tren.TrenUzunlugu);
+                double trainSymbolWidth = Math.Max(68, trainLengthPx);
+                string arrow = tren.Yon == "ileri" ? "➔" : "⬅";
+
+                trainBox.Width = trainSymbolWidth;
+                trainBox.Background = new SolidColorBrush(bodyColor);
+                trainBox.BorderBrush = isSelected
+                    ? Brushes.White
+                    : tren.IsOutOfSpec
+                        ? Brushes.Red
+                        : tren.NeedsLimitReview
+                            ? Brushes.Orange
+                            : Brushes.Black;
+                trainBox.BorderThickness = new Thickness(isSelected ? 2.5 : 1);
+
+                if (trainBox.Child is TextBlock tb)
+                {
+                    tb.Text = $"{tren.TrenAdi} {arrow}";
+                    tb.Foreground = tren.IsOutOfSpec
+                        ? Brushes.White
+                        : new SolidColorBrush(Color.FromRgb(15, 23, 42));
+                }
+
+                Canvas.SetLeft(trainBox, x - trainSymbolWidth / 2);
+                Canvas.SetTop(trainBox, isH1 ? y - 19 : y + 1);
+
+                if (trainBox.ToolTip is ToolTip tt && tt.IsOpen)
+                {
+                    UpdateCalculationToolTipText(tt, BuildTrainElectricalTooltip(tren));
+                }
+            }
+
+            // Trafo merkezlerini güncelle
+            for (int i = 0; i < ViewModel.Data.TrafoMerkezleri.Count; i++)
+            {
+                var tm = ViewModel.Data.TrafoMerkezleri[i];
+                if (!_substationVisuals.TryGetValue(tm, out var container))
+                {
+                    Redraw();
+                    return;
+                }
+
+                bool isSelected = ViewModel.SelectedItem == tm;
+                bool isTripped = tm.DcKesiciAcik || tm.Durum == "DC KESİCİ AÇILDI";
+                Color borderColor = isTripped
+                    ? Color.FromRgb(255, 0, 51)
+                    : tm.IsOutOfSpec
+                        ? Color.FromRgb(239, 68, 68)
+                        : tm.NeedsLimitReview
+                            ? Color.FromRgb(245, 158, 11)
+                            : Color.FromRgb(192, 132, 252);
+                Color backgroundColor = isTripped
+                    ? Color.FromRgb(127, 29, 29)
+                    : tm.IsOutOfSpec
+                        ? Color.FromRgb(95, 25, 30)
+                        : tm.NeedsLimitReview
+                            ? Color.FromRgb(92, 54, 18)
+                            : Color.FromRgb(28, 20, 45);
+
+                container.Background = new SolidColorBrush(isSelected
+                    ? Color.FromArgb(240, 88, 28, 135)
+                    : Color.FromArgb(230, backgroundColor.R, backgroundColor.G, backgroundColor.B));
+                container.BorderBrush = new SolidColorBrush(isSelected ? Colors.White : borderColor);
+                container.BorderThickness = new Thickness(isSelected || isTripped ? 2.5 : 1.5);
+
+                if (container.Child is StackPanel sp && sp.Children.Count >= 2)
+                {
+                    if (sp.Children[0] is TextBlock nameTb)
+                    {
+                        nameTb.Text = isTripped ? $"🚨 {tm.Ad}" : $"⚡ {tm.Ad}";
+                        nameTb.Foreground = isTripped
+                            ? new SolidColorBrush(Color.FromRgb(254, 202, 202))
+                            : new SolidColorBrush(Color.FromRgb(192, 132, 252));
+                    }
+                    if (sp.Children[1] is TextBlock powerTb)
+                    {
+                        powerTb.Text = isTripped ? "AÇIK" : $"{tm.AnlikGucKw:0} kW";
+                        powerTb.Foreground = isTripped
+                            ? new SolidColorBrush(Color.FromRgb(252, 165, 165))
+                            : Brushes.White;
+                    }
+                }
+
+                if (container.ToolTip is ToolTip tt && tt.IsOpen)
+                {
+                    UpdateCalculationToolTipText(tt, BuildSubstationElectricalTooltip(tm));
+                }
+            }
+
+            // Katener seksiyonlarını güncelle
+            foreach (var kvp in _catenarySectionVisuals)
+            {
+                var sek = kvp.Key;
+                var banner = kvp.Value;
+                if (banner.Child is StackPanel sp)
+                {
+                    if (sek.AnlikToplamGucKw > 0)
+                    {
+                        if (sp.Children.Count < 2)
+                        {
+                            sp.Children.Add(new TextBlock
+                            {
+                                Text = $" • {sek.AnlikToplamGucKw:0} kW",
+                                FontSize = 8.5,
+                                FontWeight = FontWeights.SemiBold,
+                                Foreground = new SolidColorBrush(Color.FromRgb(250, 204, 21)),
+                                VerticalAlignment = VerticalAlignment.Center,
+                                Margin = new Thickness(4, 0, 0, 0)
+                            });
+                        }
+                        else if (sp.Children[1] is TextBlock kwTb)
+                        {
+                            kwTb.Text = $" • {sek.AnlikToplamGucKw:0} kW";
+                        }
+                    }
+                    else if (sp.Children.Count >= 2)
+                    {
+                        sp.Children.RemoveAt(1);
+                    }
+                }
+
+                if (banner.ToolTip is ToolTip tt && tt.IsOpen)
+                {
+                    UpdateCalculationToolTipText(tt, BuildTrackElectricalTooltip(
+                        sek.HatTipi, sek.BaslangicKm, sek.BitisKm,
+                        $"Katener seksiyonu: {sek.Ad}", sek.BesleyenTrafolar));
+                }
+            }
+
+            // Hat çizgileri tooltip'leri açıksa güncelle
+            if (_h1Line?.ToolTip is ToolTip tt1 && tt1.IsOpen)
+            {
+                UpdateCalculationToolTipText(tt1, BuildTrackElectricalTooltip("H1", null, null, "H1 ray / katener"));
+            }
+            if (_h2Line?.ToolTip is ToolTip tt2 && tt2.IsOpen)
+            {
+                UpdateCalculationToolTipText(tt2, BuildTrackElectricalTooltip("H2", null, null, "H2 ray / katener"));
+            }
         }
 
         private void DrawTrackLines(double xs, double xe)
@@ -1255,8 +1502,17 @@ namespace CerGucuSimulasyonu
                     "H1 ray / katener"))
             };
             AddTrackPathPoints(h1Line, "H1");
-            ToolTipService.SetInitialShowDelay(h1Line, 350);
+            ToolTipService.SetInitialShowDelay(h1Line, 200);
             ToolTipService.SetShowDuration(h1Line, 60000);
+            ToolTipService.SetBetweenShowDelay(h1Line, 100);
+            h1Line.ToolTipOpening += (s, e) =>
+            {
+                if (h1Line.ToolTip is ToolTip tt)
+                {
+                    UpdateCalculationToolTipText(tt, BuildTrackElectricalTooltip("H1", null, null, "H1 ray / katener"));
+                }
+            };
+            _h1Line = h1Line;
             TrackCanvas.Children.Add(h1Line);
 
             var lblH1 = new TextBlock
@@ -1284,8 +1540,17 @@ namespace CerGucuSimulasyonu
                     "H2 ray / katener"))
             };
             AddTrackPathPoints(h2Line, "H2");
-            ToolTipService.SetInitialShowDelay(h2Line, 350);
+            ToolTipService.SetInitialShowDelay(h2Line, 200);
             ToolTipService.SetShowDuration(h2Line, 60000);
+            ToolTipService.SetBetweenShowDelay(h2Line, 100);
+            h2Line.ToolTipOpening += (s, e) =>
+            {
+                if (h2Line.ToolTip is ToolTip tt)
+                {
+                    UpdateCalculationToolTipText(tt, BuildTrackElectricalTooltip("H2", null, null, "H2 ray / katener"));
+                }
+            };
+            _h2Line = h2Line;
             TrackCanvas.Children.Add(h2Line);
 
             var lblH2 = new TextBlock
@@ -1321,6 +1586,16 @@ namespace CerGucuSimulasyonu
                 Point h1Point = new(KmToX(rp.H1BaglantiKm), GetTrackY(rp.H1BaglantiKm, "H1"));
                 Point h2Point = new(KmToX(rp.H2BaglantiKm), GetTrackY(rp.H2BaglantiKm, "H2"));
 
+                string rpTooltip = string.Join(Environment.NewLine, new[]
+                {
+                    $"⊥ Ray Paralelleme Postası: P{rp.No} ({rp.Ad})",
+                    "──────────────────────────────────────────────────",
+                    $"  • H1 Hattı Bağlantısı: {rp.H1BaglantiKm:0} m (KM {rp.H1BaglantiKm / 1000.0:0.000})",
+                    $"  • H2 Hattı Bağlantısı: {rp.H2BaglantiKm:0} m (KM {rp.H2BaglantiKm / 1000.0:0.000})",
+                    $"  • İki Hat Arası Mesafe: {Math.Abs(rp.H2BaglantiKm - rp.H1BaglantiKm):0} m",
+                    "  • İşlev: Geri dönüş cer akımı direncini düşürür, ray potansiyellerini eşitler ve toprağa kaçak akımı önler."
+                });
+
                 var line = new Line
                 {
                     X1 = h1Point.X,
@@ -1331,20 +1606,17 @@ namespace CerGucuSimulasyonu
                     StrokeThickness = 2.5,
                     StrokeDashArray = new DoubleCollection { 4, 3 },
                     Tag = rp,
-                    ToolTip = $"⊥ Ray Paralellemesi P{rp.No}\n" +
-                             $"─────────────────────\n" +
-                             $"📍 H1 Bağlantı: {rp.H1BaglantiKm:0} m ({rp.H1BaglantiKm / 1000.0:0.00} km)\n" +
-                             $"📍 H2 Bağlantı: {rp.H2BaglantiKm:0} m ({rp.H2BaglantiKm / 1000.0:0.00} km)"
+                    ToolTip = CreateCalculationToolTip(rpTooltip)
                 };
                 AttachItemEvents(line, rp);
                 TrackCanvas.Children.Add(line);
 
-                var pin1 = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(120, 144, 156)), Tag = rp };
+                var pin1 = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(120, 144, 156)), Tag = rp, ToolTip = CreateCalculationToolTip(rpTooltip) };
                 Canvas.SetLeft(pin1, h1Point.X - 4); Canvas.SetTop(pin1, h1Point.Y - 4);
                 AttachItemEvents(pin1, rp);
                 TrackCanvas.Children.Add(pin1);
 
-                var pin2 = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(120, 144, 156)), Tag = rp };
+                var pin2 = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(120, 144, 156)), Tag = rp, ToolTip = CreateCalculationToolTip(rpTooltip) };
                 Canvas.SetLeft(pin2, h2Point.X - 4); Canvas.SetTop(pin2, h2Point.Y - 4);
                 AttachItemEvents(pin2, rp);
                 TrackCanvas.Children.Add(pin2);
@@ -1360,6 +1632,15 @@ namespace CerGucuSimulasyonu
                 double peronW = MetersToPixels(ist.Uzunluk);
                 bool isSelected = ViewModel.SelectedItem == ist;
 
+                string peron1Tooltip = string.Join(Environment.NewLine, new[]
+                {
+                    $"🚉 {ist.Ad} - H1 Peronu",
+                    "──────────────────────────────────────────────────",
+                    "  • Hat: H1 Hattı (Darıca → Depo yönü)",
+                    $"  • Peron Uzunluğu: {ist.Uzunluk:0} m",
+                    $"  • Peron Konumu: {ist.H1OrtaNokta:0.#} m (KM {ist.H1OrtaNokta / 1000.0:0.000})"
+                });
+
                 // Karşılıklı Peron 1 (H1 Rayı Üzerinde / Yanında)
                 var peron1 = new Border
                 {
@@ -1370,12 +1651,21 @@ namespace CerGucuSimulasyonu
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(2),
                     Tag = ist,
-                    ToolTip = $"🚉 {ist.Ad} - H1 Peronu ({ist.Uzunluk:0}m)"
+                    ToolTip = CreateCalculationToolTip(peron1Tooltip)
                 };
                 AttachItemEvents(peron1, ist);
                 Canvas.SetLeft(peron1, x - (peronW / 2));
                 Canvas.SetTop(peron1, GetTrackY(ist.H1OrtaNokta, "H1") - 7);
                 TrackCanvas.Children.Add(peron1);
+
+                string peron2Tooltip = string.Join(Environment.NewLine, new[]
+                {
+                    $"🚉 {ist.Ad} - H2 Peronu",
+                    "──────────────────────────────────────────────────",
+                    "  • Hat: H2 Hattı (Depo → Darıca yönü)",
+                    $"  • Peron Uzunluğu: {ist.Uzunluk:0} m",
+                    $"  • Peron Konumu: {ist.H2OrtaNokta:0.#} m (KM {ist.H2OrtaNokta / 1000.0:0.000})"
+                });
 
                 // Karşılıklı Peron 2 (H2 Rayı Üzerinde / Yanında - Birebir Aynı Metraj ve Genişlik)
                 var peron2 = new Border
@@ -1387,12 +1677,22 @@ namespace CerGucuSimulasyonu
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(2),
                     Tag = ist,
-                    ToolTip = $"🚉 {ist.Ad} - H2 Peronu ({ist.Uzunluk:0}m)"
+                    ToolTip = CreateCalculationToolTip(peron2Tooltip)
                 };
                 AttachItemEvents(peron2, ist);
                 Canvas.SetLeft(peron2, x - (peronW / 2));
                 Canvas.SetTop(peron2, GetTrackY(ist.H2OrtaNokta, "H2") + 7);
                 TrackCanvas.Children.Add(peron2);
+
+                string istTooltip = string.Join(Environment.NewLine, new[]
+                {
+                    $"🚉 Yolcu İstasyonu: {ist.Ad} ({ist.KisaAd})",
+                    "──────────────────────────────────────────────────",
+                    $"  • İstasyon Konumu: {ist.H1OrtaNokta:0.#} m (KM {ist.H1OrtaNokta / 1000.0:0.000})",
+                    $"  • Peron Uzunluğu: {ist.Uzunluk:0} m (H1 ve H2 hatlarında karşılıklı)",
+                    $"  • Yaklaşan Trenler: {(string.IsNullOrWhiteSpace(ist.YaklasanTrenler) ? "Şu anda yaklaşan tren bulunmuyor" : ist.YaklasanTrenler)}",
+                    "  • İstasyon Yapısı: Çift hatlı, karşılıklı peronlu yolcu istasyonu"
+                });
 
                 // İki Hat Arasındaki Şık ve Kompakt İstasyon Etiket Kapsülü
                 var badgeW = 72;
@@ -1406,11 +1706,7 @@ namespace CerGucuSimulasyonu
                     BorderThickness = new Thickness(isSelected ? 2 : 1),
                     CornerRadius = new CornerRadius(5),
                     Tag = ist,
-                    ToolTip = $"🚉 İstasyon: {ist.Ad} ({ist.KisaAd})\n" +
-                             $"─────────────────────\n" +
-                             $"📍 Konum: {ist.H1OrtaNokta:0.#} m (KM {ist.H1OrtaNokta / 1000.0:0.000})\n" +
-                             $"📏 Peron: {ist.Uzunluk:0} m (H1 & H2 Karşılıklı Eşit)\n" +
-                             $"🚃 Yaklaşan Trenler: {ist.YaklasanTrenler}"
+                    ToolTip = CreateCalculationToolTip(istTooltip)
                 };
 
                 var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -1450,17 +1746,22 @@ namespace CerGucuSimulasyonu
                 var tm = ViewModel.Data.TrafoMerkezleri[i];
                 double x = KmToX(tm.DilasKonumuH1);
                 bool isSelected = ViewModel.SelectedItem == tm;
+                bool isTripped = tm.DcKesiciAcik || tm.Durum == "DC KESİCİ AÇILDI";
 
-                Color borderColor = tm.IsOutOfSpec
-                    ? Color.FromRgb(239, 68, 68)
-                    : tm.NeedsLimitReview
-                        ? Color.FromRgb(245, 158, 11)
-                        : Color.FromRgb(192, 132, 252);
-                Color backgroundColor = tm.IsOutOfSpec
-                    ? Color.FromRgb(95, 25, 30)
-                    : tm.NeedsLimitReview
-                        ? Color.FromRgb(92, 54, 18)
-                        : Color.FromRgb(28, 20, 45);
+                Color borderColor = isTripped
+                    ? Color.FromRgb(255, 0, 51)
+                    : tm.IsOutOfSpec
+                        ? Color.FromRgb(239, 68, 68)
+                        : tm.NeedsLimitReview
+                            ? Color.FromRgb(245, 158, 11)
+                            : Color.FromRgb(192, 132, 252);
+                Color backgroundColor = isTripped
+                    ? Color.FromRgb(127, 29, 29)
+                    : tm.IsOutOfSpec
+                        ? Color.FromRgb(95, 25, 30)
+                        : tm.NeedsLimitReview
+                            ? Color.FromRgb(92, 54, 18)
+                            : Color.FromRgb(28, 20, 45);
 
                 // Trafoyu ray hattına bağlayan besleme çizgisi
                 var feederLine = new Line
@@ -1469,9 +1770,11 @@ namespace CerGucuSimulasyonu
                     Y1 = TRAFO_Y + 38,
                     X2 = x,
                     Y2 = GetTrackY(tm.DilasKonumuH1, "H1"),
-                    Stroke = new SolidColorBrush(Color.FromArgb(140, 192, 132, 252)),
+                    Stroke = isTripped
+                        ? new SolidColorBrush(Color.FromArgb(180, 239, 68, 68))
+                        : new SolidColorBrush(Color.FromArgb(140, 192, 132, 252)),
                     StrokeThickness = 1.5,
-                    StrokeDashArray = new DoubleCollection { 2, 2 }
+                    StrokeDashArray = isTripped ? new DoubleCollection { 1, 3 } : new DoubleCollection { 2, 2 }
                 };
                 TrackCanvas.Children.Add(feederLine);
 
@@ -1481,18 +1784,39 @@ namespace CerGucuSimulasyonu
                     Height = 42,
                     Background = new SolidColorBrush(isSelected ? Color.FromArgb(240, 88, 28, 135) : Color.FromArgb(230, backgroundColor.R, backgroundColor.G, backgroundColor.B)),
                     BorderBrush = new SolidColorBrush(isSelected ? Colors.White : borderColor),
-                    BorderThickness = new Thickness(isSelected ? 2.5 : 1.5),
+                    BorderThickness = new Thickness(isSelected || isTripped ? 2.5 : 1.5),
                     CornerRadius = new CornerRadius(6),
                     Tag = tm,
                     ToolTip = CreateCalculationToolTip(BuildSubstationElectricalTooltip(tm))
                 };
 
                 var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-                sp.Children.Add(new TextBlock { Text = $"⚡ {tm.Ad}", FontSize = 8.5, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(192, 132, 252)), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 60 });
-                sp.Children.Add(new TextBlock { Text = $"{tm.AnlikGucKw:0} kW", FontSize = 8, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center });
+                sp.Children.Add(new TextBlock
+                {
+                    Text = isTripped ? $"🚨 {tm.Ad}" : $"⚡ {tm.Ad}",
+                    FontSize = 8.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = isTripped
+                        ? new SolidColorBrush(Color.FromRgb(254, 202, 202))
+                        : new SolidColorBrush(Color.FromRgb(192, 132, 252)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxWidth = 60
+                });
+                sp.Children.Add(new TextBlock
+                {
+                    Text = isTripped ? "AÇIK" : $"{tm.AnlikGucKw:0} kW",
+                    FontSize = 8,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = isTripped
+                        ? new SolidColorBrush(Color.FromRgb(252, 165, 165))
+                        : Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                });
                 container.Child = sp;
 
                 AttachItemEvents(container, tm);
+                _substationVisuals[tm] = container;
                 Canvas.SetLeft(container, x - 32);
                 Canvas.SetTop(container, TRAFO_Y);
                 TrackCanvas.Children.Add(container);
@@ -1552,6 +1876,7 @@ namespace CerGucuSimulasyonu
                 Panel.SetZIndex(trainBox, 100);
 
                 AttachItemEvents(trainBox, tren);
+                _trainVisuals[tren] = trainBox;
                 Canvas.SetLeft(trainBox, x - trainSymbolWidth / 2);
                 Canvas.SetTop(trainBox, isH1 ? y - 19 : y + 1);
                 TrackCanvas.Children.Add(trainBox);
@@ -1565,8 +1890,14 @@ namespace CerGucuSimulasyonu
         private void AttachItemEvents(FrameworkElement element, object itemData)
         {
             element.Cursor = Cursors.Hand;
-            ToolTipService.SetInitialShowDelay(element, 350);
+            ToolTipService.SetInitialShowDelay(element, 200);
             ToolTipService.SetShowDuration(element, 60000);
+            ToolTipService.SetBetweenShowDelay(element, 100);
+
+            element.ToolTipOpening += (s, e) =>
+            {
+                RefreshItemToolTip(element, itemData);
+            };
 
             element.MouseLeftButtonDown += (s, e) =>
             {

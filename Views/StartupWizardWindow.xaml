@@ -395,6 +395,56 @@
                                         <TextBlock Text="• V_nom (Sistem): 1500 V | Yüksüz DC bara: 1620 V | V_max: 1800 V" FontSize="10.5" Foreground="#A78BFA"/>
                                     </StackPanel>
                                 </Border>
+
+                                <!-- DC Kesici ve Koruma Ayarları -->
+                                <Border Background="#1E1B2E" BorderBrush="#DC2626" BorderThickness="1.5" CornerRadius="8" Padding="14" Margin="0,12,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="🛡️ DC KESİCİ VE HAT KORUMA AYARLARI" FontWeight="Bold" FontSize="12" Foreground="#F87171" Margin="0,0,0,10"/>
+
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Sürekli Aşırı Akım Sınırı (A):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciSurekliAkim" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Sürekli Akım İzin Verilen Süre (s):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciSurekliSure" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Yüksek Aşırı Akım Sınırı (A):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciYuksekAkim" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Yüksek Akım İzin Verilen Süre (s):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciYuksekSure" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Ani / Kısa Devre Açma Akımı (A):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciAniAkim" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Ters Akım Koruma Eşiği (A):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciTersAkim" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Ters Akım Tolerans Süresi (s):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciTersSure" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Düşük Bara Gerilimi Eşiği (V):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciDusukGerilim" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="Düşük Gerilim Tolerans Süresi (s):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciDusukGerilimSure" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="di/dt Akım Eğim Limiti (A/s):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                            <TextBox x:Name="TxtDcKesiciDiDt" Width="90" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <TextBlock Text="Sınırlar veya süreler aşıldığında DC fider kesicisi açılır, trafo merkezi devreden çıkarılır ve hat yükü otomatik olarak diğer trafolara aktarılır."
+                                                   FontSize="10" Foreground="#FCA5A5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
                     </StackPanel>

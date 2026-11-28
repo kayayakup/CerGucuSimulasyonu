@@ -2,7 +2,7 @@
 
 ## Kapsam ve sonuç
 
-Bu çalışma, simülasyonun tren hareketi ve fren kuvveti hesabındaki belirgin hata kaynaklarını düzeltti; senaryo koşusu, canlı özetler, seksiyon göstergeleri, raporlama ve uygunluk etiketlerini bu davranışla tutarlı hale getirdi. Kaynak dokümanlardan alınan parametre değerleri değiştirilmedi.
+Bu çalışma, simülasyonun tren hareketi ve fren kuvveti hesabındaki belirgin hata kaynaklarını düzeltti; canlı özetler, seksiyon göstergeleri, raporlama ve uygunluk etiketlerini bu davranışla tutarlı hale getirdi. Kaynak dokümanlardan alınan parametre değerleri değiştirilmedi.
 
 Doğru bir elektriksel düğüm çözümü ve ray-toprak/VLD hesabı için gerekli bağlantı ve ölçüm verileri mevcut olmadığından bu özellikler sonuç üretiyormuş gibi gösterilmemektedir. Elektrik ağı halen yaklaşık, iletkenlik-ağırlıklı besleme yöntemini kullanır.
 
@@ -22,13 +22,9 @@ Elektrik çözümünden sonra hareket, gerçekten kullanılabilen kuvvetlerle g�
 
 İstenen fren kuvvetinin rejeneratif fren eğrisi/akım sınırıyla karşılanamayan kısmı mekanik fren kuvveti olarak ayrı yayımlanır. Mekanik fren değeri tren kartına ve kayıt anlık görüntülerine eklendi.
 
-### Senaryolar ve zaman
 
-- Sefer aralığı artık senaryo tanımından alınır; global işletme aralığı senaryo koşusunu ezmez.
-- Koşu son adımı kalan süreye göre kısaltılır; örneğin 0,6 s adımla 1 s’lik koşu tam 1,0 s’de biter.
-- Motor ve kayıt API’leri sıfır, negatif veya sonlu olmayan zaman adımlarını/sürelerini açıkça reddeder.
-- Senaryo başlangıcında trenlerin hız, kuvvet, güç ve enerji durumu temizlenir; önceki canlı koşudan kalan değerler senaryoya taşınmaz.
-- Tek TM arıza senaryoları mevcut trafo merkezi listesinden türetilir; TM-7 de otomatik dahil olur.
+
+
 
 ### Göstergeler ve kayıt
 

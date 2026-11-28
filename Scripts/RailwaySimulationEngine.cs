@@ -1013,10 +1013,6 @@ namespace CerGucuSimulasyonu.Services
                     ? substation.DilasKonumuH2
                     : substation.DilasKonumuH1;
                 double distanceM = Math.Abs(substationPosition - train.Konum);
-                if (distanceM >= 3800)
-                {
-                    continue;
-                }
 
                 double transformerResistanceMilliOhm = substation.Direnc > 0
                     ? substation.Direnc

@@ -126,6 +126,18 @@ public sealed class SimulationRecorder
         return CurrentRun;
     }
 
+    public void RecordBreakerTrips(IEnumerable<BreakerTripEvent> trips)
+    {
+        if (CurrentRun is null) return;
+        foreach (var trip in trips)
+        {
+            if (!CurrentRun.BreakerTrips.Any(t => t.SubstationName == trip.SubstationName && t.TimeSecond == trip.TimeSecond))
+            {
+                CurrentRun.BreakerTrips.Add(trip);
+            }
+        }
+    }
+
     private static SimulationSnapshot CreateSnapshot(
         SimulationData data,
         int second,
@@ -172,7 +184,9 @@ public sealed class SimulationRecorder
             substation.Durum,
             substation.IsOutOfSpec,
             substation.NeedsLimitReview,
-            substation.LimitStatus)).ToArray();
+            substation.LimitStatus,
+            substation.DcKesiciAcik,
+            substation.DcKesiciAcmaNedeni)).ToArray();
 
         var sections = data.KatenerSeksiyonlari.Select(section => new SectionSnapshot(
             section.Ad,
@@ -199,7 +213,10 @@ public sealed class SimulationRecorder
         double averageVoltage = poweredTrains.Length == 0 ? 0 : poweredTrains.Average(train => train.VoltageV);
         double averageSpeed = activeTrains.Length == 0 ? 0 : activeTrains.Average(train => train.SpeedKmh);
         SubstationSnapshot[] activeSubstations = substations
-            .Where(substation => substation.State != "DEVRE DIŞI")
+            .Where(substation =>
+                !substation.DcBreakerOpen &&
+                substation.State != "DEVRE DIŞI" &&
+                substation.State != "DC KESİCİ AÇILDI")
             .ToArray();
         double maximumLoad = activeSubstations.Length == 0 ? 0 : activeSubstations.Max(substation => substation.LoadPercent);
         double maximumRectifierLoad = maximumLoad;
