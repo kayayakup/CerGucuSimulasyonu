@@ -61,8 +61,14 @@ public sealed class SimulationRecorder
             throw new ArgumentOutOfRangeException(nameof(simulationTimeSeconds));
         }
 
-        double trainConsumedEnergyKwh = data.Trenler.Sum(train => train.ToplamTuketilenEnerjiKwh);
-        double trainRecoveredEnergyKwh = data.Trenler.Sum(train => train.ToplamRejeneratifEnerjiKwh);
+        double trainConsumedEnergyKwh = 0;
+        double trainRecoveredEnergyKwh = 0;
+        for (int i = 0; i < data.Trenler.Count; i++)
+        {
+            var t = data.Trenler[i];
+            trainConsumedEnergyKwh += t.ToplamTuketilenEnerjiKwh;
+            trainRecoveredEnergyKwh += t.ToplamRejeneratifEnerjiKwh;
+        }
         if (_hasTrainEnergyBaseline)
         {
             _consumedEnergyKwh += Math.Max(0, trainConsumedEnergyKwh - _lastTrainConsumedEnergyKwh);
@@ -144,85 +150,129 @@ public sealed class SimulationRecorder
         double consumedEnergyKwh,
         double recoveredEnergyKwh)
     {
-        var trains = data.Trenler.Select(train => new TrainSnapshot(
-            train.TrenAdi,
-            train.HatTipi,
-            train.Yon,
-            train.Konum,
-            train.AnlikHiz,
-            train.Ivme,
-            train.AnlikMekanikFrenKuvvetiKn,
-            train.AnlikPantografGucuKw,
-            train.AnlikPantografAkimiA,
-            train.KatenerGerilimiV,
-            train.CekilenGucKw,
-            train.CekilenAkimA,
-            train.YolcuSayisi,
-            $"{train.IsletimDurumu} ({train.Durum})",
-            train.EnYakinTrafo,
-            train.IsOutOfSpec,
-            train.NeedsLimitReview,
-            train.LimitStatus)).ToArray();
+        int trainCount = data.Trenler.Count;
+        var trains = new TrainSnapshot[trainCount];
+        double tractionPower = 0;
+        double regenerativePower = 0;
+        double netPower = 0;
+        double minimumVoltage = double.MaxValue;
+        double voltageSum = 0;
+        int poweredCount = 0;
+        double speedSum = 0;
+        int activeCount = 0;
 
-        var substations = data.TrafoMerkezleri.Select(substation => new SubstationSnapshot(
-            substation.Ad,
-            substation.AnlikGucKw,
-            substation.AnlikAkimA,
-            substation.AnlikGerilimV,
-            substation.YuklenmeYuzdesi,
-            substation.AnlikDogrultucuGucKw,
-            substation.AnlikDogrultucuAkimiA,
-            substation.AnlikKopruDogrultucuGucuKw,
-            substation.AnlikKopruDogrultucuAkimiA,
-            substation.AnlikDcDalgalanmaFrekansiHz,
-            substation.AnlikRejeneratifDcGucKw,
-            substation.AnlikAcGucKw,
-            substation.AnlikAcGorunurGucKva,
-            substation.AnlikAcAkimiA,
-            substation.TrafoYuklenmeYuzdesi,
-            substation.BeslenenTrenSayisi,
-            substation.Durum,
-            substation.IsOutOfSpec,
-            substation.NeedsLimitReview,
-            substation.LimitStatus,
-            substation.DcKesiciAcik,
-            substation.DcKesiciAcmaNedeni)).ToArray();
+        for (int i = 0; i < trainCount; i++)
+        {
+            var train = data.Trenler[i];
+            string state = $"{train.IsletimDurumu} ({train.Durum})";
+            var snap = new TrainSnapshot(
+                train.TrenAdi,
+                train.HatTipi,
+                train.Yon,
+                train.Konum,
+                train.AnlikHiz,
+                train.Ivme,
+                train.AnlikMekanikFrenKuvvetiKn,
+                train.AnlikPantografGucuKw,
+                train.AnlikPantografAkimiA,
+                train.KatenerGerilimiV,
+                train.CekilenGucKw,
+                train.CekilenAkimA,
+                train.YolcuSayisi,
+                state,
+                train.EnYakinTrafo,
+                train.IsOutOfSpec,
+                train.NeedsLimitReview,
+                train.LimitStatus);
+            trains[i] = snap;
 
-        var sections = data.KatenerSeksiyonlari.Select(section => new SectionSnapshot(
-            section.Ad,
-            section.HatTipi,
-            section.AnlikToplamGucKw,
-            section.AnlikToplamAkimA,
-            section.OrtalamaGerilimV,
-            section.AktifTrenSayisi)).ToArray();
+            if (snap.TractionPowerKw > 0) tractionPower += snap.TractionPowerKw;
+            else if (snap.TractionPowerKw < 0) regenerativePower += -snap.TractionPowerKw;
 
-        TrainSnapshot[] activeTrains = trains
-            .Where(train => !train.State.StartsWith("SEFER BEKLİYOR", StringComparison.Ordinal))
-            .ToArray();
-        TrainSnapshot[] poweredTrains = activeTrains
-            .Where(train => train.VoltageV > 0)
-            .ToArray();
-        double tractionPower = trains
-            .Where(train => train.TractionPowerKw > 0)
-            .Sum(train => train.TractionPowerKw);
-        double regenerativePower = trains
-            .Where(train => train.TractionPowerKw < 0)
-            .Sum(train => -train.TractionPowerKw);
-        double netPower = poweredTrains.Sum(train => train.PowerKw);
-        double minimumVoltage = poweredTrains.Length == 0 ? 0 : poweredTrains.Min(train => train.VoltageV);
-        double averageVoltage = poweredTrains.Length == 0 ? 0 : poweredTrains.Average(train => train.VoltageV);
-        double averageSpeed = activeTrains.Length == 0 ? 0 : activeTrains.Average(train => train.SpeedKmh);
-        SubstationSnapshot[] activeSubstations = substations
-            .Where(substation =>
-                !substation.DcBreakerOpen &&
-                substation.State != "DEVRE DIŞI" &&
-                substation.State != "DC KESİCİ AÇILDI")
-            .ToArray();
-        double maximumLoad = activeSubstations.Length == 0 ? 0 : activeSubstations.Max(substation => substation.LoadPercent);
-        double maximumRectifierLoad = maximumLoad;
-        double maximumTransformerLoad = activeSubstations.Length == 0
-            ? 0
-            : activeSubstations.Max(substation => substation.TransformerLoadPercent);
+            if (!state.StartsWith("SEFER BEKLİYOR", StringComparison.Ordinal))
+            {
+                activeCount++;
+                speedSum += snap.SpeedKmh;
+                if (snap.VoltageV > 0)
+                {
+                    poweredCount++;
+                    netPower += snap.PowerKw;
+                    voltageSum += snap.VoltageV;
+                    if (snap.VoltageV < minimumVoltage) minimumVoltage = snap.VoltageV;
+                }
+            }
+        }
+
+        int subCount = data.TrafoMerkezleri.Count;
+        var substations = new SubstationSnapshot[subCount];
+        double maximumRectifierLoad = 0;
+        double maximumTransformerLoad = 0;
+        bool hasActiveSubstation = false;
+
+        for (int i = 0; i < subCount; i++)
+        {
+            var substation = data.TrafoMerkezleri[i];
+            var snap = new SubstationSnapshot(
+                substation.Ad,
+                substation.AnlikGucKw,
+                substation.AnlikAkimA,
+                substation.AnlikGerilimV,
+                substation.YuklenmeYuzdesi,
+                substation.AnlikDogrultucuGucKw,
+                substation.AnlikDogrultucuAkimiA,
+                substation.AnlikKopruDogrultucuGucuKw,
+                substation.AnlikKopruDogrultucuAkimiA,
+                substation.AnlikDcDalgalanmaFrekansiHz,
+                substation.AnlikRejeneratifDcGucKw,
+                substation.AnlikAcGucKw,
+                substation.AnlikAcGorunurGucKva,
+                substation.AnlikAcAkimiA,
+                substation.TrafoYuklenmeYuzdesi,
+                substation.BeslenenTrenSayisi,
+                substation.Durum,
+                substation.IsOutOfSpec,
+                substation.NeedsLimitReview,
+                substation.LimitStatus,
+                substation.DcKesiciAcik,
+                substation.DcKesiciAcmaNedeni);
+            substations[i] = snap;
+
+            if (!snap.DcBreakerOpen &&
+                snap.State != "DEVRE DIŞI" &&
+                snap.State != "DC KESİCİ AÇILDI")
+            {
+                if (!hasActiveSubstation)
+                {
+                    hasActiveSubstation = true;
+                    maximumRectifierLoad = snap.LoadPercent;
+                    maximumTransformerLoad = snap.TransformerLoadPercent;
+                }
+                else
+                {
+                    if (snap.LoadPercent > maximumRectifierLoad) maximumRectifierLoad = snap.LoadPercent;
+                    if (snap.TransformerLoadPercent > maximumTransformerLoad) maximumTransformerLoad = snap.TransformerLoadPercent;
+                }
+            }
+        }
+
+        int secCount = data.KatenerSeksiyonlari.Count;
+        var sections = new SectionSnapshot[secCount];
+        for (int i = 0; i < secCount; i++)
+        {
+            var section = data.KatenerSeksiyonlari[i];
+            sections[i] = new SectionSnapshot(
+                section.Ad,
+                section.HatTipi,
+                section.AnlikToplamGucKw,
+                section.AnlikToplamAkimA,
+                section.OrtalamaGerilimV,
+                section.AktifTrenSayisi);
+        }
+
+        double minV = poweredCount == 0 ? 0 : minimumVoltage;
+        double avgV = poweredCount == 0 ? 0 : voltageSum / poweredCount;
+        double avgSpeed = activeCount == 0 ? 0 : speedSum / activeCount;
+
         return new SimulationSnapshot(
             second,
             tractionPower,
@@ -230,12 +280,12 @@ public sealed class SimulationRecorder
             netPower,
             consumedEnergyKwh,
             recoveredEnergyKwh,
-            minimumVoltage,
-            averageVoltage,
+            minV,
+            avgV,
             Math.Max(maximumRectifierLoad, maximumTransformerLoad),
             maximumRectifierLoad,
             maximumTransformerLoad,
-            averageSpeed,
+            avgSpeed,
             trains,
             substations,
             sections);

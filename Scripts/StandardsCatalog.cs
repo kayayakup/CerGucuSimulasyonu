@@ -19,7 +19,7 @@ public static class StandardsCatalog
                 "Kaynak baskisi, madde numarasi ve zaman esikleri dogrulanmadigindan bu metrik PASS/FAIL uretmez.",
                 "MinimumTrainVoltage"),
             new StandardReference(
-                "EN 50122-1",
+                "EN 50163",
                 "Baski/yil girilecek",
                 "Madde girilecek",
                 "Ray-toprak ve dokunma gerilimi degerlendirmesi",
@@ -28,7 +28,7 @@ public static class StandardsCatalog
                 "Bu surumde ray-toprak zaman serisi kaydi icin alan ayrilmistir.",
                 "RailEarthVoltage"),
             new StandardReference(
-                "EN 50122-2",
+                "EN 50163",
                 "Baski/yil girilecek",
                 "Madde girilecek",
                 "Kacak akim degerlendirmesi",

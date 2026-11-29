@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using CerGucuSimulasyonu.Models;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
@@ -11,11 +12,105 @@ namespace CerGucuSimulasyonu.Reporting;
 
 public sealed class WordReportExporter
 {
+    private sealed class TrainLimitAggregate
+    {
+        public string Name { get; }
+        public int FirstSecond { get; set; }
+        public int LastSecond { get; set; }
+        public double MinVoltage { get; set; } = double.MaxValue;
+        public double MaxVoltage { get; set; } = double.MinValue;
+        public double MaxSpeed { get; set; }
+        public HashSet<string> Statuses { get; } = new(StringComparer.Ordinal);
+
+        public TrainLimitAggregate(string name, int firstSecond)
+        {
+            Name = name;
+            FirstSecond = firstSecond;
+            LastSecond = firstSecond;
+        }
+
+        public void Add(int second, TrainSnapshot train)
+        {
+            if (second < FirstSecond) FirstSecond = second;
+            if (second > LastSecond) LastSecond = second;
+            if (train.VoltageV < MinVoltage) MinVoltage = train.VoltageV;
+            if (train.VoltageV > MaxVoltage) MaxVoltage = train.VoltageV;
+            if (train.SpeedKmh > MaxSpeed) MaxSpeed = train.SpeedKmh;
+            if (!string.IsNullOrWhiteSpace(train.LimitStatus)) Statuses.Add(train.LimitStatus);
+        }
+
+        public string[] ToRow() => new[]
+        {
+            Name,
+            FirstSecond.ToString(),
+            LastSecond.ToString(),
+            string.Join(", ", Statuses),
+            MinVoltage.ToString("0.0"),
+            MaxVoltage.ToString("0.0"),
+            MaxSpeed.ToString("0.0")
+        };
+    }
+
+    private sealed class SubstationLimitAggregate
+    {
+        public string Name { get; }
+        public int FirstSecond { get; set; }
+        public int LastSecond { get; set; }
+        public double MaxLoad { get; set; }
+        public double MaxPower { get; set; } = double.MinValue;
+        public double MinVoltage { get; set; } = double.MaxValue;
+        public HashSet<string> Statuses { get; } = new(StringComparer.Ordinal);
+
+        public SubstationLimitAggregate(string name, int firstSecond)
+        {
+            Name = name;
+            FirstSecond = firstSecond;
+            LastSecond = firstSecond;
+        }
+
+        public void Add(int second, SubstationSnapshot sub)
+        {
+            if (second < FirstSecond) FirstSecond = second;
+            if (second > LastSecond) LastSecond = second;
+            double load = Math.Max(sub.LoadPercent, sub.TransformerLoadPercent);
+            if (load > MaxLoad) MaxLoad = load;
+            if (sub.PowerKw > MaxPower) MaxPower = sub.PowerKw;
+            if (sub.VoltageV < MinVoltage) MinVoltage = sub.VoltageV;
+            if (!string.IsNullOrWhiteSpace(sub.LimitStatus)) Statuses.Add(sub.LimitStatus);
+        }
+
+        public string[] ToOutOfSpecRow() => new[]
+        {
+            Name,
+            FirstSecond.ToString(),
+            LastSecond.ToString(),
+            string.Join(", ", Statuses),
+            MaxLoad.ToString("0.0"),
+            MaxPower.ToString("0.0"),
+            MinVoltage.ToString("0.0")
+        };
+
+        public string[] ToReviewRow() => new[]
+        {
+            Name,
+            FirstSecond.ToString(),
+            LastSecond.ToString(),
+            string.Join(", ", Statuses),
+            MaxLoad.ToString("0.0")
+        };
+    }
+
     public void Export(
         string filePath,
         SimulationRunResult result,
-        IReadOnlyList<ComplianceResult> complianceResults)
+        IReadOnlyList<ComplianceResult> complianceResults,
+        IProgress<(int Step, int TotalSteps, string Message)>? progress = null,
+        CancellationToken cancellationToken = default)
     {
+        const int totalSteps = 5;
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((1, totalSteps, "Word belgesi oluşturuluyor..."));
+
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
         using var document = WordprocessingDocument.Create(
             filePath,
@@ -145,31 +240,78 @@ public sealed class WordReportExporter
                 $"{substation.TransformerLoadPercent:0.0}"
             }).ToArray() ?? Array.Empty<string[]>());
 
+        // Tek geçişte limit dışı / inceleme gerektiren tren ve trafoları topla
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((3, totalSteps, "Limit ve standart ihlalleri taranıyor..."));
+        var trainOutMap = new Dictionary<string, TrainLimitAggregate>(StringComparer.Ordinal);
+        var trainReviewMap = new Dictionary<string, TrainLimitAggregate>(StringComparer.Ordinal);
+        var subOutMap = new Dictionary<string, SubstationLimitAggregate>(StringComparer.Ordinal);
+        var subReviewMap = new Dictionary<string, SubstationLimitAggregate>(StringComparer.Ordinal);
+
+        for (int s = 0; s < result.Snapshots.Count; s++)
+        {
+            if ((s & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var snapshot = result.Snapshots[s];
+            int sec = snapshot.Second;
+
+            var trains = snapshot.Trains;
+            for (int t = 0; t < trains.Count; t++)
+            {
+                var train = trains[t];
+                if (train.IsOutOfSpec)
+                {
+                    if (!trainOutMap.TryGetValue(train.TrainName, out var agg))
+                    {
+                        agg = new TrainLimitAggregate(train.TrainName, sec);
+                        trainOutMap[train.TrainName] = agg;
+                    }
+                    agg.Add(sec, train);
+                }
+                else if (train.NeedsLimitReview)
+                {
+                    if (!trainReviewMap.TryGetValue(train.TrainName, out var agg))
+                    {
+                        agg = new TrainLimitAggregate(train.TrainName, sec);
+                        trainReviewMap[train.TrainName] = agg;
+                    }
+                    agg.Add(sec, train);
+                }
+            }
+
+            var subs = snapshot.Substations;
+            for (int t = 0; t < subs.Count; t++)
+            {
+                var sub = subs[t];
+                if (sub.IsOutOfSpec)
+                {
+                    if (!subOutMap.TryGetValue(sub.Name, out var agg))
+                    {
+                        agg = new SubstationLimitAggregate(sub.Name, sec);
+                        subOutMap[sub.Name] = agg;
+                    }
+                    agg.Add(sec, sub);
+                }
+                else if (sub.NeedsLimitReview)
+                {
+                    if (!subReviewMap.TryGetValue(sub.Name, out var agg))
+                    {
+                        agg = new SubstationLimitAggregate(sub.Name, sec);
+                        subReviewMap[sub.Name] = agg;
+                    }
+                    agg.Add(sec, sub);
+                }
+            }
+        }
+
+        progress?.Report((4, totalSteps, "Rapor tabloları oluşturuluyor..."));
+
         // 6. LİMİT DIŞI VE İNCELEME GEREKTİREN TRENLER
         AddParagraph(body, "6. Limit Dışı Trenler", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
-        var trainLimitRows = result.Snapshots
-            .SelectMany(snapshot => snapshot.Trains
-                .Where(train => train.IsOutOfSpec)
-                .Select(train => (Second: snapshot.Second, Train: train)))
-            .GroupBy(entry => entry.Train.TrainName)
-            .Select(group =>
-            {
-                var entries = group.ToArray();
-                return new[]
-                {
-                    group.Key,
-                    entries.Min(entry => entry.Second).ToString(),
-                    entries.Max(entry => entry.Second).ToString(),
-                    string.Join(", ", entries.Select(entry => entry.Train.LimitStatus).Distinct()),
-                    entries.Min(entry => entry.Train.VoltageV).ToString("0.0"),
-                    entries.Max(entry => entry.Train.VoltageV).ToString("0.0"),
-                    entries.Max(entry => entry.Train.SpeedKmh).ToString("0.0")
-                };
-            }).ToArray();
+        var trainLimitRows = trainOutMap.Values.Select(a => a.ToRow()).ToArray();
 
         if (trainLimitRows.Length == 0)
         {
-            AddParagraph(body, "✓ Simülasyon boyunca limit dışına çıkan tren kaydedilmedi (Bütün gerilimler EN 50122-1 limitleri dahilindedir).", fontSizePt: 10, colorHex: "059669");
+            AddParagraph(body, "✓ Simülasyon boyunca limit dışına çıkan tren kaydedilmedi (Bütün gerilimler EN 50163 limitleri dahilindedir).", fontSizePt: 10, colorHex: "059669");
         }
         else
         {
@@ -182,25 +324,7 @@ public sealed class WordReportExporter
 
         // 7. İNCELEME GEREKTİREN TRENLER
         AddParagraph(body, "7. İnceleme Gerektiren Trenler", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
-        var trainReviewRows = result.Snapshots
-            .SelectMany(snapshot => snapshot.Trains
-                .Where(train => train.NeedsLimitReview && !train.IsOutOfSpec)
-                .Select(train => (Second: snapshot.Second, Train: train)))
-            .GroupBy(entry => entry.Train.TrainName)
-            .Select(group =>
-            {
-                var entries = group.ToArray();
-                return new[]
-                {
-                    group.Key,
-                    entries.Min(entry => entry.Second).ToString(),
-                    entries.Max(entry => entry.Second).ToString(),
-                    string.Join(", ", entries.Select(entry => entry.Train.LimitStatus).Distinct()),
-                    entries.Min(entry => entry.Train.VoltageV).ToString("0.0"),
-                    entries.Max(entry => entry.Train.VoltageV).ToString("0.0"),
-                    entries.Max(entry => entry.Train.SpeedKmh).ToString("0.0")
-                };
-            }).ToArray();
+        var trainReviewRows = trainReviewMap.Values.Select(a => a.ToRow()).ToArray();
 
         if (trainReviewRows.Length > 0)
         {
@@ -217,27 +341,7 @@ public sealed class WordReportExporter
 
         // 8. LİMİT / DUTY İNCELEMESİ GEREKTİREN TRAFOLAR
         AddParagraph(body, "8. Limit / Duty İncelemesi Gerektiren Trafolar", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");
-        var substationLimitRows = result.Snapshots
-            .SelectMany(snapshot => snapshot.Substations
-                .Where(substation => substation.IsOutOfSpec)
-                .Select(substation => (Second: snapshot.Second, Substation: substation)))
-            .GroupBy(entry => entry.Substation.Name)
-            .Select(group =>
-            {
-                var entries = group.ToArray();
-                return new[]
-                {
-                    group.Key,
-                    entries.Min(entry => entry.Second).ToString(),
-                    entries.Max(entry => entry.Second).ToString(),
-                    string.Join(", ", entries.Select(entry => entry.Substation.LimitStatus).Distinct()),
-                    Math.Max(
-                        entries.Max(entry => entry.Substation.LoadPercent),
-                        entries.Max(entry => entry.Substation.TransformerLoadPercent)).ToString("0.0"),
-                    entries.Max(entry => entry.Substation.PowerKw).ToString("0.0"),
-                    entries.Min(entry => entry.Substation.VoltageV).ToString("0.0")
-                };
-            }).ToArray();
+        var substationLimitRows = subOutMap.Values.Select(a => a.ToOutOfSpecRow()).ToArray();
 
         if (substationLimitRows.Length == 0)
         {
@@ -252,25 +356,7 @@ public sealed class WordReportExporter
                 "7F1D1D");
         }
 
-        var substationReviewRows = result.Snapshots
-            .SelectMany(snapshot => snapshot.Substations
-                .Where(substation => substation.NeedsLimitReview && !substation.IsOutOfSpec)
-                .Select(substation => (Second: snapshot.Second, Substation: substation)))
-            .GroupBy(entry => entry.Substation.Name)
-            .Select(group =>
-            {
-                var entries = group.ToArray();
-                return new[]
-                {
-                    group.Key,
-                    entries.Min(entry => entry.Second).ToString(),
-                    entries.Max(entry => entry.Second).ToString(),
-                    string.Join(", ", entries.Select(entry => entry.Substation.LimitStatus).Distinct()),
-                    Math.Max(
-                        entries.Max(entry => entry.Substation.LoadPercent),
-                        entries.Max(entry => entry.Substation.TransformerLoadPercent)).ToString("0.0")
-                };
-            }).ToArray();
+        var substationReviewRows = subReviewMap.Values.Select(a => a.ToReviewRow()).ToArray();
 
         if (substationReviewRows.Length > 0)
         {
@@ -285,6 +371,8 @@ public sealed class WordReportExporter
             AddParagraph(body, "✓ Duty/RMS aşırı yük incelemesi gerektiren trafo merkezi kaydedilmedi.", fontSizePt: 10, colorHex: "059669");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((5, totalSteps, "Word dosyası diske kaydediliyor..."));
         mainPart.Document.Save();
     }
 

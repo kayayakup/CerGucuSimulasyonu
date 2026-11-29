@@ -19,9 +19,9 @@ namespace CerGucuSimulasyonu
         private MainViewModel ViewModel => (MainViewModel)DataContext;
 
         // The two schematic lanes are spaced for readability; their real lateral separation is not documented.
-        private const double H1_Y = 190;
-        private const double H2_Y = 320;
-        private const double TRAFO_Y = 95; // Trafoları rayların üstüne bağımsız alarak istasyonlarla çakışmasını önle
+        private const double H1_Y = 195;
+        private const double H2_Y = 335;
+        private const double TRAFO_Y = 75; // Trafoları rayların üstüne bağımsız alarak istasyon ve seksiyonlarla çakışmasını önle
         private const double MARGIN_L = 100;
         private const double MARGIN_R = 100;
         private const double BASE_LINE_PX = 5400; // 18 km hat için ferah, rahat okunabilir piksel genişliği
@@ -474,9 +474,9 @@ namespace CerGucuSimulasyonu
                 var gridLine = new Line
                 {
                     X1 = x,
-                    Y1 = 40,
+                    Y1 = 36,
                     X2 = x,
-                    Y2 = 440,
+                    Y2 = 420,
                     Stroke = new SolidColorBrush(Color.FromArgb(25, 255, 255, 255)),
                     StrokeThickness = 1,
                     StrokeDashArray = new DoubleCollection { 2, 6 }
@@ -487,10 +487,10 @@ namespace CerGucuSimulasyonu
                 var tick = new Line
                 {
                     X1 = x,
-                    Y1 = 60,
+                    Y1 = 56,
                     X2 = x,
-                    Y2 = 72,
-                    Stroke = new SolidColorBrush(Color.FromArgb(140, 200, 220, 255)),
+                    Y2 = 68,
+                    Stroke = new SolidColorBrush(Color.FromArgb(160, 203, 213, 225)),
                     StrokeThickness = 1.5
                 };
                 TrackCanvas.Children.Add(tick);
@@ -500,12 +500,12 @@ namespace CerGucuSimulasyonu
                 var txt = new TextBlock
                 {
                     Text = label,
-                    Foreground = new SolidColorBrush(Color.FromRgb(140, 145, 170)),
-                    FontSize = 10,
+                    Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                    FontSize = 11.5,
                     FontWeight = FontWeights.SemiBold
                 };
-                Canvas.SetLeft(txt, x - 18);
-                Canvas.SetTop(txt, 42);
+                Canvas.SetLeft(txt, x - 20);
+                Canvas.SetTop(txt, 32);
                 TrackCanvas.Children.Add(txt);
             }
         }
@@ -536,11 +536,11 @@ namespace CerGucuSimulasyonu
                 var banner = new Border
                 {
                     Width = w,
-                    Height = 20,
-                    Background = new SolidColorBrush(Color.FromArgb(isSelected ? (byte)160 : (byte)45, col.R, col.G, col.B)),
-                    BorderBrush = new SolidColorBrush(isSelected ? Colors.White : Color.FromArgb(180, col.R, col.G, col.B)),
+                    Height = 24,
+                    Background = new SolidColorBrush(Color.FromArgb(isSelected ? (byte)160 : (byte)55, col.R, col.G, col.B)),
+                    BorderBrush = new SolidColorBrush(isSelected ? Colors.White : Color.FromArgb(190, col.R, col.G, col.B)),
                     BorderThickness = new Thickness(isSelected ? 2 : 1),
-                    CornerRadius = new CornerRadius(3),
+                    CornerRadius = new CornerRadius(4),
                     Tag = sek,
                     ToolTip = CreateCalculationToolTip(BuildTrackElectricalTooltip(
                         sek.HatTipi,
@@ -555,13 +555,13 @@ namespace CerGucuSimulasyonu
                     Orientation = Orientation.Horizontal,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(4, 0, 4, 0)
+                    Margin = new Thickness(6, 0, 6, 0)
                 };
 
                 sp.Children.Add(new TextBlock
                 {
                     Text = $"⚡ {sek.Ad} ({sek.BesleyenTrafolar})",
-                    FontSize = 9,
+                    FontSize = 11,
                     FontWeight = FontWeights.Bold,
                     Foreground = new SolidColorBrush(isSelected ? Colors.White : col),
                     VerticalAlignment = VerticalAlignment.Center
@@ -572,7 +572,7 @@ namespace CerGucuSimulasyonu
                     sp.Children.Add(new TextBlock
                     {
                         Text = $" • {sek.AnlikToplamGucKw:0} kW",
-                        FontSize = 8.5,
+                        FontSize = 10.5,
                         FontWeight = FontWeights.SemiBold,
                         Foreground = new SolidColorBrush(Color.FromRgb(250, 204, 21)),
                         VerticalAlignment = VerticalAlignment.Center,
@@ -584,7 +584,7 @@ namespace CerGucuSimulasyonu
                 AttachItemEvents(banner, sek);
                 _catenarySectionVisuals[sek] = banner;
                 Canvas.SetLeft(banner, x1);
-                Canvas.SetTop(banner, 140);
+                Canvas.SetTop(banner, 134);
                 TrackCanvas.Children.Add(banner);
             }
 
@@ -692,7 +692,7 @@ namespace CerGucuSimulasyonu
                 TrackCanvas.Children.Add(line);
 
                 double middlePosition = (hiz.Baslangic + hiz.Bitis) / 2;
-                double labelWidth = 94;
+                double labelWidth = 108;
                 if (!ShouldShowRegionLabel(hiz.Baslangic, hiz.Bitis, labelWidth, hiz))
                 {
                     continue;
@@ -756,7 +756,7 @@ namespace CerGucuSimulasyonu
 
                 string arrowSymbol = isUp ? "↗" : (isDown ? "↘" : "➡");
                 double middlePosition = (egim.Baslangic + egim.Bitis) / 2;
-                double labelWidth = 104;
+                double labelWidth = 120;
                 if (!ShouldShowRegionLabel(egim.Baslangic, egim.Bitis, labelWidth, egim))
                 {
                     continue;
@@ -833,7 +833,7 @@ namespace CerGucuSimulasyonu
                 AddCurveBoundary(x2, curveEnd, curveColor, kurp);
 
                 double middlePosition = (curveStart + curveEnd) / 2;
-                double labelWidth = 150;
+                double labelWidth = 172;
                 if (!ShouldShowRegionLabel(kurp.Baslangic, kurp.Bitis, labelWidth, kurp))
                 {
                     continue;
@@ -845,7 +845,7 @@ namespace CerGucuSimulasyonu
                         ? Color.FromRgb(79, 48, 88)
                         : Color.FromRgb(92, 75, 38),
                     kurp,
-                    150,
+                    labelWidth,
                     curveTooltip);
                 AttachItemEvents(curveLabel, kurp);
                 double labelX = KmToX(middlePosition);
@@ -897,8 +897,8 @@ namespace CerGucuSimulasyonu
             var label = new Border
             {
                 Width = width,
-                Height = 19,
-                Padding = new Thickness(4, 1, 4, 1),
+                Height = 22,
+                Padding = new Thickness(6, 2, 6, 2),
                 Background = new SolidColorBrush(Color.FromArgb(245, background.R, background.G, background.B)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
                 BorderThickness = new Thickness(1),
@@ -908,7 +908,7 @@ namespace CerGucuSimulasyonu
                 Child = new TextBlock
                 {
                     Text = text,
-                    FontSize = 9,
+                    FontSize = 10.5,
                     FontWeight = FontWeights.Bold,
                     Foreground = Brushes.White,
                     TextAlignment = TextAlignment.Center,
@@ -944,8 +944,8 @@ namespace CerGucuSimulasyonu
         {
             double y = GetTrackY(positionM, track);
             return track == "H1"
-                ? y - 25 - lane * 21
-                : y + 8 + lane * 21;
+                ? y - 30 - lane * 24
+                : y + 10 + lane * 24;
         }
 
         private bool ShouldShowRegionLabel(
@@ -1002,7 +1002,6 @@ namespace CerGucuSimulasyonu
                 $"  • Seyir Hızı: {train.AnlikHiz:0.0} km/h (İvme: {train.Ivme:+0.00;-0.00;0.00} m/s²)",
                 $"  • Hareket Yönü: {directionSymbol}",
                 $"  • İşletim Durumu: {train.IsletimDurumu} ({train.Durum})",
-                $"  • Yolcu Sayısı: {train.YolcuSayisi} kişi",
                 $"  • Bir Sonraki İstasyon: {train.SonrakiIstasyon} ({train.SonrakiIstasyonMesafe:0} m mesafe)",
                 "",
                 "Elektriksel Güç ve Akım Değerleri:",
@@ -1347,10 +1346,11 @@ namespace CerGucuSimulasyonu
                             : Color.FromRgb(251, 146, 60);
 
                 double trainLengthPx = MetersToPixels(ViewModel.Data.Tren.TrenUzunlugu);
-                double trainSymbolWidth = Math.Max(68, trainLengthPx);
+                double trainSymbolWidth = Math.Max(84, trainLengthPx);
                 string arrow = tren.Yon == "ileri" ? "➔" : "⬅";
 
                 trainBox.Width = trainSymbolWidth;
+                trainBox.Height = 22;
                 trainBox.Background = new SolidColorBrush(bodyColor);
                 trainBox.BorderBrush = isSelected
                     ? Brushes.White
@@ -1370,7 +1370,7 @@ namespace CerGucuSimulasyonu
                 }
 
                 Canvas.SetLeft(trainBox, x - trainSymbolWidth / 2);
-                Canvas.SetTop(trainBox, isH1 ? y - 19 : y + 1);
+                Canvas.SetTop(trainBox, isH1 ? y - 24 : y + 2);
 
                 if (trainBox.ToolTip is ToolTip tt && tt.IsOpen)
                 {
@@ -1449,7 +1449,7 @@ namespace CerGucuSimulasyonu
                             sp.Children.Add(new TextBlock
                             {
                                 Text = $" • {sek.AnlikToplamGucKw:0} kW",
-                                FontSize = 8.5,
+                                FontSize = 10.5,
                                 FontWeight = FontWeights.SemiBold,
                                 Foreground = new SolidColorBrush(Color.FromRgb(250, 204, 21)),
                                 VerticalAlignment = VerticalAlignment.Center,
@@ -1695,8 +1695,8 @@ namespace CerGucuSimulasyonu
                 });
 
                 // İki Hat Arasındaki Şık ve Kompakt İstasyon Etiket Kapsülü
-                var badgeW = 72;
-                var badgeH = 28;
+                var badgeW = 88;
+                var badgeH = 34;
                 var stationBadge = new Border
                 {
                     Width = badgeW,
@@ -1715,16 +1715,16 @@ namespace CerGucuSimulasyonu
                     Text = ist.KisaAd,
                     Foreground = new SolidColorBrush(isSelected ? Colors.White : Color.FromRgb(52, 211, 153)),
                     FontWeight = FontWeights.Bold,
-                    FontSize = 9.5,
+                    FontSize = 11,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    MaxWidth = badgeW - 6
+                    MaxWidth = badgeW - 8
                 });
                 sp.Children.Add(new TextBlock
                 {
                     Text = $"{ist.H1OrtaNokta:0} m",
                     Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
-                    FontSize = 8,
+                    FontSize = 9.5,
                     HorizontalAlignment = HorizontalAlignment.Center
                 });
                 stationBadge.Child = sp;
@@ -1767,7 +1767,7 @@ namespace CerGucuSimulasyonu
                 var feederLine = new Line
                 {
                     X1 = x,
-                    Y1 = TRAFO_Y + 38,
+                    Y1 = TRAFO_Y + 48,
                     X2 = x,
                     Y2 = GetTrackY(tm.DilasKonumuH1, "H1"),
                     Stroke = isTripped
@@ -1780,8 +1780,8 @@ namespace CerGucuSimulasyonu
 
                 var container = new Border
                 {
-                    Width = 64,
-                    Height = 42,
+                    Width = 84,
+                    Height = 48,
                     Background = new SolidColorBrush(isSelected ? Color.FromArgb(240, 88, 28, 135) : Color.FromArgb(230, backgroundColor.R, backgroundColor.G, backgroundColor.B)),
                     BorderBrush = new SolidColorBrush(isSelected ? Colors.White : borderColor),
                     BorderThickness = new Thickness(isSelected || isTripped ? 2.5 : 1.5),
@@ -1794,19 +1794,19 @@ namespace CerGucuSimulasyonu
                 sp.Children.Add(new TextBlock
                 {
                     Text = isTripped ? $"🚨 {tm.Ad}" : $"⚡ {tm.Ad}",
-                    FontSize = 8.5,
+                    FontSize = 11,
                     FontWeight = FontWeights.Bold,
                     Foreground = isTripped
                         ? new SolidColorBrush(Color.FromRgb(254, 202, 202))
                         : new SolidColorBrush(Color.FromRgb(192, 132, 252)),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    MaxWidth = 60
+                    MaxWidth = 78
                 });
                 sp.Children.Add(new TextBlock
                 {
                     Text = isTripped ? "AÇIK" : $"{tm.AnlikGucKw:0} kW",
-                    FontSize = 8,
+                    FontSize = 10.5,
                     FontWeight = FontWeights.Bold,
                     Foreground = isTripped
                         ? new SolidColorBrush(Color.FromRgb(252, 165, 165))
@@ -1817,7 +1817,7 @@ namespace CerGucuSimulasyonu
 
                 AttachItemEvents(container, tm);
                 _substationVisuals[tm] = container;
-                Canvas.SetLeft(container, x - 32);
+                Canvas.SetLeft(container, x - 42);
                 Canvas.SetTop(container, TRAFO_Y);
                 TrackCanvas.Children.Add(container);
             }
@@ -1842,12 +1842,12 @@ namespace CerGucuSimulasyonu
                             : Color.FromRgb(251, 146, 60);
 
                 double trainLengthPx = MetersToPixels(ViewModel.Data.Tren.TrenUzunlugu);
-                double trainSymbolWidth = Math.Max(68, trainLengthPx);
+                double trainSymbolWidth = Math.Max(84, trainLengthPx);
                 string arrow = tren.Yon == "ileri" ? "➔" : "⬅";
                 var trainBox = new Border
                 {
                     Width = trainSymbolWidth,
-                    Height = 18,
+                    Height = 22,
                     Background = new SolidColorBrush(bodyColor),
                     BorderBrush = isSelected
                         ? Brushes.White
@@ -1857,13 +1857,13 @@ namespace CerGucuSimulasyonu
                                 ? Brushes.Orange
                                 : Brushes.Black,
                     BorderThickness = new Thickness(isSelected ? 2.5 : 1),
-                    CornerRadius = new CornerRadius(4),
+                    CornerRadius = new CornerRadius(5),
                     Tag = tren,
                     ToolTip = CreateCalculationToolTip(BuildTrainElectricalTooltip(tren)),
                     Child = new TextBlock
                     {
                         Text = $"{tren.TrenAdi} {arrow}",
-                        FontSize = 8,
+                        FontSize = 10.5,
                         FontWeight = FontWeights.Bold,
                         Foreground = tren.IsOutOfSpec
                             ? Brushes.White
@@ -1878,7 +1878,7 @@ namespace CerGucuSimulasyonu
                 AttachItemEvents(trainBox, tren);
                 _trainVisuals[tren] = trainBox;
                 Canvas.SetLeft(trainBox, x - trainSymbolWidth / 2);
-                Canvas.SetTop(trainBox, isH1 ? y - 19 : y + 1);
+                Canvas.SetTop(trainBox, isH1 ? y - 24 : y + 2);
                 TrackCanvas.Children.Add(trainBox);
             }
         }
@@ -1946,7 +1946,7 @@ namespace CerGucuSimulasyonu
                         TrafoMerkezi tm => $"⚡ Trafo {tm.Ad} seçildi | Çekilen Güç: {tm.AnlikGucKw:0} kW (%{tm.YuklenmeYuzdesi:0} Yük)",
                         Istasyon ist => $"🚉 İstasyon {ist.Ad} seçildi | Konum: {ist.H1OrtaNokta:0} m",
                         KatenerSeksiyonu sek => $"⚡ {sek.Ad} seçildi | Aralık: {sek.KonumAraligi}, Güç: {sek.AnlikToplamGucKw:0} kW, Aktif Tren: {sek.AktifTrenSayisi}",
-// KatenerEtap info removed
+                        // KatenerEtap info removed
                         SeksiyonAyirici ay => $"⫽ {ay.Ad} seçildi | Konum: {ay.Konum:0} m ({ay.Tip})",
                         RayParalellemesi rp => $"⊥ Ray Paralellemesi P{rp.No} seçildi | Konum: {rp.H1BaglantiKm:0} m",
                         HatEgimi eg => $"📐 Eğim Bölgesi seçildi | {eg.AciDerece:0.##}° {eg.Yon} (%{Math.Abs(eg.EgimYuzdesi):0.###}; {eg.Baslangic:0}m - {eg.Bitis:0}m)",
@@ -2002,7 +2002,7 @@ namespace CerGucuSimulasyonu
                 RayParalellemesi rp => rp.H1BaglantiKm,
                 SeksiyonAyirici ay => ay.Konum,
                 KatenerSeksiyonu sek => sek.BaslangicKm,
-// KatenerEtap get km removed
+                // KatenerEtap get km removed
                 HizLimiti hz => hz.Baslangic,
                 HatEgimi eg => eg.Baslangic,
                 HatKurbu kr => kr.Baslangic,
@@ -2040,7 +2040,7 @@ namespace CerGucuSimulasyonu
                     sek.BaslangicKm = clamped;
                     sek.BitisKm = Math.Min(hat, clamped + lenSek);
                     break;
-// case KatenerEtap removed
+                // case KatenerEtap removed
                 case HizLimiti hz:
                     double lenHz = hz.Bitis - hz.Baslangic;
                     hz.Baslangic = clamped;
@@ -2251,7 +2251,7 @@ namespace CerGucuSimulasyonu
                     }
                 }
 
-                FinishRegion:
+            FinishRegion:
                 _regionStartPoint = null;
                 if (_previewRect != null)
                 {
@@ -2308,7 +2308,7 @@ namespace CerGucuSimulasyonu
             bool uphill = CmbPendingGradeDirection.SelectedIndex == 0;
             double gradePercent = SimulationFormulas.GradePercentFromAngleDegrees(angle, uphill);
             return $"Eğim • {grade.HatTipi} • {grade.Baslangic:0}–{grade.Bitis:0} m • " +
-                   $"{angle:0.##}° • { (uphill ? "yukarı" : "aşağı") } • %{Math.Abs(gradePercent):0.###}";
+                   $"{angle:0.##}° • {(uphill ? "yukarı" : "aşağı")} • %{Math.Abs(gradePercent):0.###}";
         }
 
         private static bool TryParseNumber(string value, out double number) =>
@@ -2477,7 +2477,7 @@ namespace CerGucuSimulasyonu
                 case TrafoMerkezi tm: ViewModel.Data.TrafoMerkezleri.Remove(tm); break;
                 case RayParalellemesi rp: ViewModel.Data.RayParalellemeleri.Remove(rp); break;
                 case KatenerSeksiyonu sek: ViewModel.Data.KatenerSeksiyonlari.Remove(sek); break;
-// case KatenerEtap removal removed
+                // case KatenerEtap removal removed
                 case SeksiyonAyirici ay: ViewModel.Data.SeksiyonAyiricilar.Remove(ay); break;
                 case HizLimiti hz: ViewModel.Data.HizLimitleri.Remove(hz); break;
                 case HatEgimi eg: ViewModel.Data.HatEgimleri.Remove(eg); break;
@@ -2489,60 +2489,98 @@ namespace CerGucuSimulasyonu
 
         private void OpenItemEditDialog(object item)
         {
+            string dialogHeader = item switch
+            {
+                TrenKonumu tr => $"🚃 {tr.TrenAdi} Düzenle",
+                TrafoMerkezi tm => $"⚡ {tm.Ad} Düzenle",
+                Istasyon ist => $"🚉 {ist.Ad} Düzenle",
+                KatenerSeksiyonu sek => $"🔌 {sek.Ad} Düzenle",
+                SeksiyonAyirici ay => $"⫽ {ay.Ad} Düzenle",
+                HizLimiti => "🚦 Hız Limiti Düzenle",
+                HatEgimi => "📐 Hat Eğimi Düzenle",
+                HatKurbu => "↩ Hat Kurbu Düzenle",
+                _ => "✏️ Öğe Düzenle"
+            };
+
             var win = new Window
             {
-                Title = "Öğe Düzenle",
-                Width = 360,
-                Height = 380,
+                Title = dialogHeader,
+                Width = 460,
+                SizeToContent = SizeToContent.Height,
+                MinHeight = 220,
+                MaxHeight = 640,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
-                Background = new SolidColorBrush(Color.FromRgb(24, 25, 40)),
+                Background = new SolidColorBrush(Color.FromRgb(17, 24, 39)),
                 Foreground = Brushes.White,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 13.5,
                 ResizeMode = ResizeMode.NoResize
             };
 
-            var sp = new StackPanel { Margin = new Thickness(16) };
+            bool isConfirmed = false;
+            var root = new StackPanel { Margin = new Thickness(20) };
+            root.Children.Add(new TextBlock
+            {
+                Text = dialogHeader,
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(56, 189, 248)),
+                Margin = new Thickness(0, 0, 0, 14)
+            });
 
             void AddField(string label, string initialValue, Action<string> onSave)
             {
-                var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+                var row = new Grid { Margin = new Thickness(0, 5, 0, 5) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(195) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-                row.Children.Add(new TextBlock { Text = label, Foreground = new SolidColorBrush(Color.FromRgb(180, 185, 210)), VerticalAlignment = VerticalAlignment.Center });
-                var tb = new TextBox { Text = initialValue, Background = new SolidColorBrush(Color.FromRgb(38, 40, 60)), Foreground = Brushes.White, Padding = new Thickness(6, 4, 6, 4) };
+                row.Children.Add(new TextBlock
+                {
+                    Text = label,
+                    Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 12, 0)
+                });
+                var tb = new TextBox { Text = initialValue };
                 Grid.SetColumn(tb, 1);
                 row.Children.Add(tb);
-                sp.Children.Add(row);
+                root.Children.Add(row);
 
-                win.Closing += (s, e) => onSave(tb.Text);
+                win.Closing += (_, _) =>
+                {
+                    if (isConfirmed)
+                    {
+                        onSave(tb.Text);
+                    }
+                };
             }
 
             void AddChoice(string label, string initialValue, IReadOnlyList<string> choices, Action<string> onSave)
             {
-                var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+                var row = new Grid { Margin = new Thickness(0, 5, 0, 5) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(195) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.Children.Add(new TextBlock
                 {
                     Text = label,
-                    Foreground = new SolidColorBrush(Color.FromRgb(180, 185, 210)),
-                    VerticalAlignment = VerticalAlignment.Center
+                    Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 12, 0)
                 });
                 var comboBox = new ComboBox
                 {
                     ItemsSource = choices,
-                    SelectedItem = initialValue,
-                    Background = new SolidColorBrush(Color.FromRgb(38, 40, 60)),
-                    Foreground = Brushes.White,
-                    Padding = new Thickness(6, 4, 6, 4)
+                    SelectedItem = initialValue
                 };
                 Grid.SetColumn(comboBox, 1);
                 row.Children.Add(comboBox);
-                sp.Children.Add(row);
+                root.Children.Add(row);
                 win.Closing += (_, _) =>
                 {
-                    if (comboBox.SelectedItem is string selected)
+                    if (isConfirmed && comboBox.SelectedItem is string selected)
                     {
                         onSave(selected);
                     }
@@ -2553,41 +2591,41 @@ namespace CerGucuSimulasyonu
             {
                 case KatenerSeksiyonu sek:
                     AddField("Seksiyon Adı", sek.Ad, v => sek.Ad = v);
-                    AddField("Başlangıç (m)", sek.BaslangicKm.ToString(), v => { if (double.TryParse(v, out var d)) sek.BaslangicKm = d; });
-                    AddField("Bitiş (m)", sek.BitisKm.ToString(), v => { if (double.TryParse(v, out var d)) sek.BitisKm = d; });
+                    AddField("Başlangıç (m)", sek.BaslangicKm.ToString(), v => { if (TryParseNumber(v, out var d)) sek.BaslangicKm = d; });
+                    AddField("Bitiş (m)", sek.BitisKm.ToString(), v => { if (TryParseNumber(v, out var d)) sek.BitisKm = d; });
                     AddField("Besleyen Trafolar", sek.BesleyenTrafolar, v => sek.BesleyenTrafolar = v);
                     break;
                 case SeksiyonAyirici ay:
                     AddField("Ayırıcı Adı", ay.Ad, v => ay.Ad = v);
-                    AddField("Konum (m)", ay.Konum.ToString(), v => { if (double.TryParse(v, out var d)) ay.Konum = d; });
+                    AddField("Konum (m)", ay.Konum.ToString(), v => { if (TryParseNumber(v, out var d)) ay.Konum = d; });
                     AddField("Tip", ay.Tip, v => ay.Tip = v);
                     break;
                 case Istasyon ist:
                     AddField("İstasyon Adı", ist.Ad, v => ist.Ad = v);
                     AddField("Kısa Ad", ist.KisaAd, v => ist.KisaAd = v);
-                    AddField("Orta Nokta (m)", ist.H1OrtaNokta.ToString(), v => { if (double.TryParse(v, out var d)) { ist.H1OrtaNokta = d; ist.H2OrtaNokta = d; } });
-                    AddField("Uzunluk (m)", ist.Uzunluk.ToString(), v => { if (double.TryParse(v, out var d)) ist.Uzunluk = d; });
+                    AddField("Orta Nokta (m)", ist.H1OrtaNokta.ToString(), v => { if (TryParseNumber(v, out var d)) { ist.H1OrtaNokta = d; ist.H2OrtaNokta = d; } });
+                    AddField("Uzunluk (m)", ist.Uzunluk.ToString(), v => { if (TryParseNumber(v, out var d)) ist.Uzunluk = d; });
                     break;
                 case TrafoMerkezi tm:
                     AddField("Trafo Adı", tm.Ad, v => tm.Ad = v);
-                    AddField("Direnç (mΩ)", tm.Direnc.ToString(), v => { if (double.TryParse(v, out var d)) tm.Direnc = d; });
-                    AddField("Konum H1 (m)", tm.DilasKonumuH1.ToString(), v => { if (double.TryParse(v, out var d)) { tm.DilasKonumuH1 = d; tm.DilasKonumuH2 = d; } });
+                    AddField("Direnç (mΩ)", tm.Direnc.ToString(), v => { if (TryParseNumber(v, out var d)) tm.Direnc = d; });
+                    AddField("Konum H1 (m)", tm.DilasKonumuH1.ToString(), v => { if (TryParseNumber(v, out var d)) { tm.DilasKonumuH1 = d; tm.DilasKonumuH2 = d; } });
                     break;
                 case TrenKonumu tr:
                     AddField("Tren Adı", tr.TrenAdi, v => tr.TrenAdi = v);
-                    AddField("Konum (m)", tr.Konum.ToString(), v => { if (double.TryParse(v, out var d)) tr.Konum = d; });
-                    AddField("Hat (H1 / H2)", tr.HatTipi, v => tr.HatTipi = v.Trim().ToUpper() == "H2" ? "H2" : "H1");
-                    AddField("Yön (ileri / geri)", tr.Yon, v => tr.Yon = v.Trim().ToLower() == "geri" ? "geri" : "ileri");
+                    AddField("Konum (m)", tr.Konum.ToString(), v => { if (TryParseNumber(v, out var d)) tr.Konum = d; });
+                    AddChoice("Hat", tr.HatTipi, new[] { "H1", "H2" }, value => tr.HatTipi = value);
+                    AddChoice("Yön", tr.Yon, new[] { "ileri", "geri" }, value => tr.Yon = value);
                     break;
                 case HizLimiti hz:
-                    AddField("Başlangıç (m)", hz.Baslangic.ToString(), v => { if (double.TryParse(v, out var d)) hz.Baslangic = d; });
-                    AddField("Bitiş (m)", hz.Bitis.ToString(), v => { if (double.TryParse(v, out var d)) hz.Bitis = d; });
-                    AddField("Hız Limiti (km/h)", hz.Limit.ToString(), v => { if (double.TryParse(v, out var d)) hz.Limit = d; });
+                    AddField("Başlangıç (m)", hz.Baslangic.ToString(), v => { if (TryParseNumber(v, out var d)) hz.Baslangic = d; });
+                    AddField("Bitiş (m)", hz.Bitis.ToString(), v => { if (TryParseNumber(v, out var d)) hz.Bitis = d; });
+                    AddField("Hız Limiti (km/h)", hz.Limit.ToString(), v => { if (TryParseNumber(v, out var d)) hz.Limit = d; });
                     AddChoice("Hat", hz.HatTipi, new[] { "H1", "H2" }, value => hz.HatTipi = value);
                     break;
                 case HatEgimi eg:
-                    AddField("Başlangıç (m)", eg.Baslangic.ToString(), v => { if (double.TryParse(v, out var d)) eg.Baslangic = d; });
-                    AddField("Bitiş (m)", eg.Bitis.ToString(), v => { if (double.TryParse(v, out var d)) eg.Bitis = d; });
+                    AddField("Başlangıç (m)", eg.Baslangic.ToString(), v => { if (TryParseNumber(v, out var d)) eg.Baslangic = d; });
+                    AddField("Bitiş (m)", eg.Bitis.ToString(), v => { if (TryParseNumber(v, out var d)) eg.Bitis = d; });
                     AddChoice("Hat", eg.HatTipi, new[] { "H1", "H2" }, value => eg.HatTipi = value);
                     AddField("Eğim açısı (°)", eg.AciDerece.ToString(CultureInfo.CurrentCulture), v =>
                     {
@@ -2607,14 +2645,14 @@ namespace CerGucuSimulasyonu
                         value => eg.SetAngleAndDirection(eg.AciDerece, value.StartsWith("Yukarı", StringComparison.Ordinal)));
                     break;
                 case HatKurbu kr:
-                    AddField("Başlangıç (m)", kr.Baslangic.ToString(), v => { if (double.TryParse(v, out var d)) kr.Baslangic = d; });
-                    AddField("Bitiş (m)", kr.Bitis.ToString(), v => { if (double.TryParse(v, out var d)) kr.Bitis = d; });
+                    AddField("Başlangıç (m)", kr.Baslangic.ToString(), v => { if (TryParseNumber(v, out var d)) kr.Baslangic = d; });
+                    AddField("Bitiş (m)", kr.Bitis.ToString(), v => { if (TryParseNumber(v, out var d)) kr.Bitis = d; });
                     AddChoice("Hat", kr.HatTipi, new[] { "H1", "H2" }, value =>
                     {
                         kr.HatTipi = value;
                         kr.IcHat = value;
                     });
-                    AddField("Yarıçap R (m)", kr.Yaricap.ToString(), v => { if (double.TryParse(v, out var d)) kr.Yaricap = d; });
+                    AddField("Yarıçap R (m)", kr.Yaricap.ToString(), v => { if (TryParseNumber(v, out var d)) kr.Yaricap = d; });
                     AddChoice(
                         "H1 yönündeki dönüş",
                         kr.Yon,
@@ -2628,13 +2666,121 @@ namespace CerGucuSimulasyonu
                     break;
             }
 
-            var btnOk = new Button { Content = "Kaydet", Margin = new Thickness(0, 16, 0, 0), Background = new SolidColorBrush(Color.FromRgb(124, 77, 255)), Foreground = Brushes.White, FontWeight = FontWeights.Bold, Padding = new Thickness(12, 6, 12, 6) };
-            btnOk.Click += (s, e) => win.Close();
-            sp.Children.Add(btnOk);
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 18, 0, 0)
+            };
+            var btnCancel = new Button
+            {
+                Content = "İptal",
+                IsCancel = true,
+                Background = new SolidColorBrush(Color.FromRgb(51, 65, 85)),
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(16, 8, 16, 8),
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            var btnOk = new Button
+            {
+                Content = "✓ Kaydet",
+                IsDefault = true,
+                Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(18, 8, 18, 8)
+            };
+            btnCancel.Click += (_, _) => win.Close();
+            btnOk.Click += (_, _) =>
+            {
+                isConfirmed = true;
+                win.Close();
+            };
+            actions.Children.Add(btnCancel);
+            actions.Children.Add(btnOk);
+            root.Children.Add(actions);
 
-            win.Content = sp;
+            win.Content = root;
             win.ShowDialog();
-            Redraw();
+            if (isConfirmed)
+            {
+                Redraw();
+            }
+        }
+
+        private void OnLayoutPresetClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is not RadioButton rb || rb.Tag is not string preset)
+            {
+                return;
+            }
+
+            switch (preset)
+            {
+                case "MAP":
+                    CanvasRowDef.Height = new GridLength(3, GridUnitType.Star);
+                    BottomPanelRowDef.Height = new GridLength(1, GridUnitType.Star);
+                    break;
+                case "PANEL":
+                    CanvasRowDef.Height = new GridLength(1, GridUnitType.Star);
+                    BottomPanelRowDef.Height = new GridLength(3, GridUnitType.Star);
+                    break;
+                case "FULL_PANEL":
+                    CanvasRowDef.Height = new GridLength(0, GridUnitType.Pixel);
+                    BottomPanelRowDef.Height = new GridLength(1, GridUnitType.Star);
+                    break;
+                default:
+                    CanvasRowDef.Height = new GridLength(9, GridUnitType.Star);
+                    BottomPanelRowDef.Height = new GridLength(11, GridUnitType.Star);
+                    break;
+            }
+        }
+
+        private void OnEditSelectedItemClick(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel.SelectedItem is null)
+            {
+                ViewModel.StatusText = "Düzenlemek için önce haritadan veya tablodan bir öğe seçin.";
+                return;
+            }
+
+            OpenItemEditDialog(ViewModel.SelectedItem);
+        }
+
+        private void OnRecloseBreakerClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement { DataContext: TrafoMerkezi substation })
+            {
+                ViewModel.RecloseBreaker(substation);
+                Redraw();
+            }
+        }
+
+        private void DataGrid_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (e.Handled || sender is not DependencyObject dep)
+            {
+                return;
+            }
+
+            DependencyObject? parent = VisualTreeHelper.GetParent(dep);
+            while (parent is not null and not ScrollViewer)
+            {
+                parent = VisualTreeHelper.GetParent(parent);
+            }
+
+            if (parent is ScrollViewer scrollViewer)
+            {
+                e.Handled = true;
+                var forwarded = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+                {
+                    RoutedEvent = UIElement.MouseWheelEvent,
+                    Source = sender
+                };
+                scrollViewer.RaiseEvent(forwarded);
+            }
         }
 
         private void OnOpenStartupWizard(object sender, RoutedEventArgs e)

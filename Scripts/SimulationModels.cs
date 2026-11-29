@@ -185,9 +185,9 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private double _seferAraligiHeadwaySaniye = 90.0;
         [ObservableProperty] private double _minimumTrenMesafesiMetre = 400.0;
         [ObservableProperty] private double _ilkTrenBaslangicKonumuMetre = 0.0;
-        [ObservableProperty] private double _en50122MinGerilim = 1000.0;
-        [ObservableProperty] private double _en50122NominalGerilim = 1500.0;
-        [ObservableProperty] private double _en50122MaksGerilim = 1800.0;
+        [ObservableProperty] private double _en50163MinGerilim = 1000.0;
+        [ObservableProperty] private double _en50163NominalGerilim = 1500.0;
+        [ObservableProperty] private double _en50163MaksGerilim = 1800.0;
     }
 
     public partial class TrenParametreleri : ObservableObject
@@ -216,17 +216,20 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private double _davisB = 0.03;
         [ObservableProperty] private double _davisC = 0.004;
         // Force curves and current limits describe the complete four-car train set.
-        [ObservableProperty] private ObservableCollection<TrainForceCurvePoint> _tractionEffortCurve = new()
+        [ObservableProperty]
+        private ObservableCollection<TrainForceCurvePoint> _tractionEffortCurve = new()
         {
             new(0, 290), new(35, 290), new(40, 250), new(45, 225), new(50, 200),
             new(55, 165), new(60, 138), new(65, 115), new(70, 100), new(75, 85),
             new(80, 75)
         };
-        [ObservableProperty] private ObservableCollection<TrainForceCurvePoint> _regenerativeBrakeEffortCurve = new()
+        [ObservableProperty]
+        private ObservableCollection<TrainForceCurvePoint> _regenerativeBrakeEffortCurve = new()
         {
             new(0, 280), new(68, 280), new(80, 230)
         };
-        [ObservableProperty] private ObservableCollection<TrainCurrentCurvePoint> _currentLimitCurve = new()
+        [ObservableProperty]
+        private ObservableCollection<TrainCurrentCurvePoint> _currentLimitCurve = new()
         {
             new(1000, 0, -2750),
             new(1350, 2300, -2750),
@@ -310,7 +313,7 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private double _h1OrtaNokta;
         [ObservableProperty] private double _h2OrtaNokta;
         [ObservableProperty] private double _uzunluk = 120;
-        
+
         // Canlı Simülasyon Verileri
         [ObservableProperty] private int _bekleyenYolcu = 45;
         [ObservableProperty] private string _yaklasanTrenler = "Bekleniyor...";
@@ -385,7 +388,7 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private int _aktifTrenSayisi = 0;
 
         public double Uzunluk => SimulationFormulas.Length(BaslangicKm, BitisKm);
-        public string KonumAraligi => $"{BaslangicKm:0} m – {BitisKm:0} m ({BaslangicKm/1000.0:0.000} – {BitisKm/1000.0:0.000} km)";
+        public string KonumAraligi => $"{BaslangicKm:0} m – {BitisKm:0} m ({BaslangicKm / 1000.0:0.000} – {BitisKm / 1000.0:0.000} km)";
     }
 
     public partial class SeksiyonAyirici : ObservableObject
@@ -398,7 +401,7 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private string _aciklama = "Katener Seksiyon Ayırıcı";
     }
 
-// KatenerEtap class removed
+    // KatenerEtap class removed
 
     // Ana model container
     public partial class SimulationData : ObservableObject
@@ -412,7 +415,7 @@ namespace CerGucuSimulasyonu.Models
         [ObservableProperty] private ObservableCollection<TrafoMerkezi> _trafoMerkezleri = new();
         [ObservableProperty] private ObservableCollection<RayParalellemesi> _rayParalellemeleri = new();
         [ObservableProperty] private ObservableCollection<KatenerSeksiyonu> _katenerSeksiyonlari = new();
-// KatenerEtap collection removed
+        // KatenerEtap collection removed
         [ObservableProperty] private ObservableCollection<SeksiyonAyirici> _seksiyonAyiricilar = new();
         [ObservableProperty] private ObservableCollection<Istasyon> _istasyonlar = new();
         [ObservableProperty] private ObservableCollection<HizLimiti> _hizLimitleri = new();

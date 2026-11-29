@@ -302,7 +302,7 @@
                         <TextBlock Text="H1 (Darıca → Depo)" Foreground="#38BDF8" FontWeight="SemiBold" Margin="0,0,15,0" FontSize="11"/>
                         <Ellipse Width="10" Height="10" Fill="#FB923C" Margin="0,0,5,0"/>
                         <TextBlock Text="H2 (Depo → Darıca)" Foreground="#FB923C" FontWeight="SemiBold" Margin="0,0,15,0" FontSize="11"/>
-                        <TextBlock Text="🚉 12 İstasyon | ⚡ 7 DC Trafo | 🛡️ EN 50122-1" Foreground="#C5C7D9" FontSize="11"/>
+                        <TextBlock Text="🚉 12 İstasyon | ⚡ 7 DC Trafo | 🛡️ EN 50163" Foreground="#C5C7D9" FontSize="11"/>
                         <TextBlock Text="| Eğim profili yatay/düşey aynı ölçekte; H1-H2 aralığı ve simgeler şematiktir"
                                    Foreground="#FBBF24" FontSize="10" Margin="10,0,0,0"/>
                     </StackPanel>
@@ -1243,7 +1243,7 @@
                             <!-- Grafik 2: Ortalama & Minimum Katener Gerilim Seviyesi (V) -->
                             <Border Grid.Column="1" Margin="4" Background="#161827" CornerRadius="6" BorderBrush="#2F314C" BorderThickness="1">
                                 <vm:LiveChartsControl x:Name="ChartGerilim"
-                                                      Title="🔋 Katener Gerilim Profili (EN 50163 / EN 50122)"
+                                                      Title="🔋 Katener Gerilim Profili (EN 50163 / EN 50163)"
                                                       YAxisTitle="Gerilim (V)"
                                                       XAxisTitle="Zaman"
                                                       PrimaryLegend="Ortalama (V)"

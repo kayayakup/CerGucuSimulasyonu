@@ -243,7 +243,7 @@ namespace CerGucuSimulasyonu.Views
             double width = TractionEffortCanvas.ActualWidth > 50 ? TractionEffortCanvas.ActualWidth : 800;
             double height = TractionEffortCanvas.ActualHeight > 50 ? TractionEffortCanvas.ActualHeight : 420;
 
-            double pLeft = 65, pRight = 50, pTop = 30, pBottom = 45;
+            double pLeft = 72, pRight = 40, pTop = 38, pBottom = 54;
             double plotW = Math.Max(100, width - pLeft - pRight);
             double plotH = Math.Max(100, height - pTop - pBottom);
             const double maxV = 80.0;
@@ -287,12 +287,12 @@ namespace CerGucuSimulasyonu.Views
                 var txtF = new TextBlock
                 {
                     Text = $"{force:0}",
-                    Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
-                    FontSize = 10,
+                    Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                    FontSize = 11.5,
                     FontWeight = FontWeights.SemiBold
                 };
-                Canvas.SetLeft(txtF, pLeft - 48);
-                Canvas.SetTop(txtF, y - 7);
+                Canvas.SetLeft(txtF, pLeft - 52);
+                Canvas.SetTop(txtF, y - 8);
                 TractionEffortCanvas.Children.Add(txtF);
             }
 
@@ -310,12 +310,12 @@ namespace CerGucuSimulasyonu.Views
                 var txtV = new TextBlock
                 {
                     Text = $"{v:0}",
-                    Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
-                    FontSize = 10,
+                    Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                    FontSize = 11.5,
                     FontWeight = FontWeights.SemiBold
                 };
-                Canvas.SetLeft(txtV, x - 8);
-                Canvas.SetTop(txtV, pTop + plotH + 6);
+                Canvas.SetLeft(txtV, x - 9);
+                Canvas.SetTop(txtV, pTop + plotH + 8);
                 TractionEffortCanvas.Children.Add(txtV);
             }
 
@@ -323,22 +323,22 @@ namespace CerGucuSimulasyonu.Views
             {
                 Text = "Tren Hızı v [km/h] ➔",
                 Foreground = Brushes.White,
-                FontSize = 11,
+                FontSize = 12.5,
                 FontWeight = FontWeights.Bold
             };
-            Canvas.SetLeft(xTitle, pLeft + (plotW / 2) - 45);
-            Canvas.SetTop(xTitle, pTop + plotH + 24);
+            Canvas.SetLeft(xTitle, pLeft + (plotW / 2) - 55);
+            Canvas.SetTop(xTitle, pTop + plotH + 30);
             TractionEffortCanvas.Children.Add(xTitle);
 
             var yTitle = new TextBlock
             {
                 Text = "Çekiş / Elektrikli Fren Kuvveti [kN]",
                 Foreground = Brushes.White,
-                FontSize = 10.5,
+                FontSize = 12.5,
                 FontWeight = FontWeights.Bold
             };
             Canvas.SetLeft(yTitle, pLeft);
-            Canvas.SetTop(yTitle, pTop - 22);
+            Canvas.SetTop(yTitle, pTop - 26);
             TractionEffortCanvas.Children.Add(yTitle);
 
             var forcePoly = new Polyline

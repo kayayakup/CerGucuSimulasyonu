@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -39,6 +40,26 @@ namespace CerGucuSimulasyonu.ViewModels
 
         [ObservableProperty]
         private bool _isResetting;
+
+        [ObservableProperty]
+        private bool _isBusy;
+
+        [ObservableProperty]
+        private string _busyTitle = "";
+
+        [ObservableProperty]
+        private string _busyDetail = "";
+
+        [ObservableProperty]
+        private double _busyProgressPercent;
+
+        [ObservableProperty]
+        private bool _isBusyIndeterminate = true;
+
+        [ObservableProperty]
+        private bool _canCancelBusy;
+
+        private CancellationTokenSource? _busyCts;
 
         [ObservableProperty]
         private SimulationRunResult? _lastRunResult;
@@ -537,8 +558,20 @@ namespace CerGucuSimulasyonu.ViewModels
         }
 
         [RelayCommand]
-        public void ExportWordReport()
+        private void CancelBusyOperation()
         {
+            _busyCts?.Cancel();
+            BusyDetail = "İptal ediliyor, lütfen bekleyin...";
+        }
+
+        [RelayCommand]
+        public async Task ExportWordReport()
+        {
+            if (IsBusy)
+            {
+                return;
+            }
+
             if (LastRunResult is null)
             {
                 StatusText = "Önce bir simülasyon koşusu tamamlayın.";
@@ -555,13 +588,58 @@ namespace CerGucuSimulasyonu.ViewModels
                 return;
             }
 
-            new WordReportExporter().Export(dialog.FileName, LastRunResult, ComplianceResults);
-            StatusText = $"Word raporu oluşturuldu: {dialog.FileName}";
+            string filePath = dialog.FileName;
+            var runResult = LastRunResult;
+            var compliance = ComplianceResults;
+
+            _busyCts?.Dispose();
+            _busyCts = new CancellationTokenSource();
+            var token = _busyCts.Token;
+
+            IsBusy = true;
+            CanCancelBusy = true;
+            IsBusyIndeterminate = false;
+            BusyProgressPercent = 0;
+            BusyTitle = "📝 Word Raporu Oluşturuluyor";
+            BusyDetail = "Hazırlanıyor...";
+            StatusText = "📝 Word raporu oluşturuluyor...";
+
+            var progress = new Progress<(int Step, int TotalSteps, string Message)>(p =>
+            {
+                BusyProgressPercent = p.TotalSteps > 0 ? (double)p.Step / p.TotalSteps * 100.0 : 0;
+                BusyDetail = $"{p.Message} ({p.Step}/{p.TotalSteps})";
+            });
+
+            try
+            {
+                await Task.Run(() => new WordReportExporter().Export(filePath, runResult, compliance, progress, token), token);
+                StatusText = $"Word raporu oluşturuldu: {filePath}";
+            }
+            catch (OperationCanceledException)
+            {
+                StatusText = "Word raporu oluşturma iptal edildi.";
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Word raporu hatası: {ex.Message}";
+            }
+            finally
+            {
+                IsBusy = false;
+                CanCancelBusy = false;
+                _busyCts?.Dispose();
+                _busyCts = null;
+            }
         }
 
         [RelayCommand]
-        public void ExportExcelReport()
+        public async Task ExportExcelReport()
         {
+            if (IsBusy)
+            {
+                return;
+            }
+
             if (LastRunResult is null)
             {
                 StatusText = "Önce bir simülasyon koşusu tamamlayın.";
@@ -578,23 +656,105 @@ namespace CerGucuSimulasyonu.ViewModels
                 return;
             }
 
-            new ExcelReportExporter().Export(dialog.FileName, LastRunResult, ComplianceResults);
-            StatusText = $"Excel raporu oluşturuldu: {dialog.FileName}";
+            string filePath = dialog.FileName;
+            var runResult = LastRunResult;
+            var compliance = ComplianceResults;
+
+            _busyCts?.Dispose();
+            _busyCts = new CancellationTokenSource();
+            var token = _busyCts.Token;
+
+            IsBusy = true;
+            CanCancelBusy = true;
+            IsBusyIndeterminate = false;
+            BusyProgressPercent = 0;
+            BusyTitle = "📊 Excel Raporu Oluşturuluyor";
+            BusyDetail = "Hazırlanıyor...";
+            StatusText = "📊 Excel raporu oluşturuluyor...";
+
+            var progress = new Progress<(int Step, int TotalSteps, string Message)>(p =>
+            {
+                BusyProgressPercent = p.TotalSteps > 0 ? (double)p.Step / p.TotalSteps * 100.0 : 0;
+                BusyDetail = $"{p.Message} ({p.Step}/{p.TotalSteps})";
+            });
+
+            try
+            {
+                await Task.Run(() => new ExcelReportExporter().Export(filePath, runResult, compliance, progress, token), token);
+                StatusText = $"Excel raporu oluşturuldu: {filePath}";
+            }
+            catch (OperationCanceledException)
+            {
+                StatusText = "Excel raporu oluşturma iptal edildi.";
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Excel raporu hatası: {ex.Message}";
+            }
+            finally
+            {
+                IsBusy = false;
+                CanCancelBusy = false;
+                _busyCts?.Dispose();
+                _busyCts = null;
+            }
         }
 
         [RelayCommand]
         public async Task RunAllScenarios()
         {
-            StopSimulation();
-            StatusText = "Toplu senaryo koşusu başlatıldı...";
-            var runner = new ScenarioRunner();
-            ScenarioResults = await runner.RunAsync(Data, ScenarioCatalog.CreateDefault(Data));
-            if (ScenarioResults.Count > 0)
+            if (IsBusy)
             {
-                LastRunResult = ScenarioResults[0];
-                ComplianceResults = EvaluateCompliance(LastRunResult);
+                return;
             }
-            StatusText = $"Toplu senaryo koşusu tamamlandı: {ScenarioResults.Count} senaryo.";
+
+            StopSimulation();
+
+            var scenarios = ScenarioCatalog.CreateDefault(Data);
+            _busyCts?.Dispose();
+            _busyCts = new CancellationTokenSource();
+            var token = _busyCts.Token;
+
+            IsBusy = true;
+            CanCancelBusy = true;
+            IsBusyIndeterminate = false;
+            BusyProgressPercent = 0;
+            BusyTitle = "🔄 Tüm Senaryolar Koşuluyor (Paralel)";
+            BusyDetail = $"0 / {scenarios.Count} senaryo tamamlandı...";
+            StatusText = "Toplu senaryo koşusu başlatıldı...";
+
+            var progress = new Progress<ScenarioProgress>(p =>
+            {
+                BusyProgressPercent = p.TotalCount > 0 ? (double)p.CompletedCount / p.TotalCount * 100.0 : 0;
+                BusyDetail = $"{p.CompletedCount} / {p.TotalCount} senaryo tamamlandı • {p.CurrentScenarioName}";
+            });
+
+            try
+            {
+                var runner = new ScenarioRunner();
+                ScenarioResults = await runner.RunAsync(Data, scenarios, cancellationToken: token, progress: progress);
+                if (ScenarioResults.Count > 0)
+                {
+                    LastRunResult = ScenarioResults[0];
+                    ComplianceResults = EvaluateCompliance(LastRunResult);
+                }
+                StatusText = $"Toplu senaryo koşusu tamamlandı: {ScenarioResults.Count} senaryo.";
+            }
+            catch (OperationCanceledException)
+            {
+                StatusText = "Toplu senaryo koşusu iptal edildi.";
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Senaryo koşusu hatası: {ex.Message}";
+            }
+            finally
+            {
+                IsBusy = false;
+                CanCancelBusy = false;
+                _busyCts?.Dispose();
+                _busyCts = null;
+            }
         }
 
         private static IReadOnlyList<ComplianceResult> EvaluateCompliance(SimulationRunResult result)

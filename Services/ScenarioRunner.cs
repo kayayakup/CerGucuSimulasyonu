@@ -8,6 +8,11 @@ using CerGucuSimulasyonu.Models;
 
 namespace CerGucuSimulasyonu.Services;
 
+public sealed record ScenarioProgress(
+    int CompletedCount,
+    int TotalCount,
+    string CurrentScenarioName);
+
 public sealed class ScenarioRunner
 {
     private readonly JsonSerializerOptions _cloneOptions = new()
@@ -20,7 +25,8 @@ public sealed class ScenarioRunner
         IReadOnlyList<ScenarioDefinition> scenarios,
         int durationSeconds = 3600,
         double timeStepSeconds = 0.2,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<ScenarioProgress>? progress = null)
     {
         if (durationSeconds <= 0)
         {
@@ -32,46 +38,64 @@ public sealed class ScenarioRunner
             throw new ArgumentOutOfRangeException(nameof(timeStepSeconds));
         }
 
-        var results = new List<SimulationRunResult>(scenarios.Count);
-        foreach (var scenario in scenarios)
+        if (scenarios.Count == 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var scenarioData = Clone(source);
-            InitializeScenarioTrainsAtDepot(scenarioData, scenario.HeadwaySeconds);
-            var engine = new RailwaySimulationEngine(
-                scenarioData,
-                scenario.OutOfServiceSubstations);
-            var recorder = new SimulationRecorder(durationSeconds);
-            recorder.Start(scenario);
-
-            double elapsedSeconds = 0;
-            recorder.CaptureIfDue(scenarioData, elapsedSeconds);
-            while (elapsedSeconds < durationSeconds)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                double stepSeconds = Math.Min(timeStepSeconds, durationSeconds - elapsedSeconds);
-                engine.AdvanceOneStep(stepSeconds);
-                elapsedSeconds += stepSeconds;
-                recorder.CaptureIfDue(scenarioData, elapsedSeconds);
-
-                if (((int)(elapsedSeconds / timeStepSeconds)) % 25 == 0)
-                {
-                    await Task.Yield();
-                }
-            }
-
-            recorder.RecordBreakerTrips(engine.BreakerTrips);
-            results.Add(recorder.Complete());
+            return Array.Empty<SimulationRunResult>();
         }
 
-        return results;
-    }
+        return await Task.Run(async () =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string sourceJson = JsonSerializer.Serialize(source, _cloneOptions);
+            var results = new SimulationRunResult[scenarios.Count];
+            int completedCount = 0;
 
-    private SimulationData Clone(SimulationData source)
-    {
-        string json = JsonSerializer.Serialize(source, _cloneOptions);
-        return JsonSerializer.Deserialize<SimulationData>(json, _cloneOptions)
-            ?? throw new InvalidOperationException("Simulation data could not be cloned.");
+            progress?.Report(new ScenarioProgress(0, scenarios.Count, scenarios[0].Name));
+
+            var parallelOptions = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount),
+                CancellationToken = cancellationToken
+            };
+
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, scenarios.Count),
+                parallelOptions,
+                (index, ct) =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    ScenarioDefinition scenario = scenarios[index];
+                    SimulationData scenarioData = JsonSerializer.Deserialize<SimulationData>(sourceJson, _cloneOptions)
+                        ?? throw new InvalidOperationException("Simulation data could not be cloned.");
+
+                    InitializeScenarioTrainsAtDepot(scenarioData, scenario.HeadwaySeconds);
+                    var engine = new RailwaySimulationEngine(
+                        scenarioData,
+                        scenario.OutOfServiceSubstations);
+                    var recorder = new SimulationRecorder(durationSeconds);
+                    recorder.Start(scenario);
+
+                    double elapsedSeconds = 0;
+                    recorder.CaptureIfDue(scenarioData, elapsedSeconds);
+                    while (elapsedSeconds < durationSeconds)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        double stepSeconds = Math.Min(timeStepSeconds, durationSeconds - elapsedSeconds);
+                        engine.AdvanceOneStep(stepSeconds);
+                        elapsedSeconds += stepSeconds;
+                        recorder.CaptureIfDue(scenarioData, elapsedSeconds);
+                    }
+
+                    recorder.RecordBreakerTrips(engine.BreakerTrips);
+                    results[index] = recorder.Complete();
+
+                    int completed = Interlocked.Increment(ref completedCount);
+                    progress?.Report(new ScenarioProgress(completed, scenarios.Count, scenario.Name));
+                    return ValueTask.CompletedTask;
+                });
+
+            return (IReadOnlyList<SimulationRunResult>)results;
+        }, cancellationToken);
     }
 
     private static void InitializeScenarioTrainsAtDepot(

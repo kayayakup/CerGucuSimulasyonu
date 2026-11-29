@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using CerGucuSimulasyonu.Models;
 using ClosedXML.Excel;
 
@@ -11,15 +12,39 @@ public sealed class ExcelReportExporter
     public void Export(
         string filePath,
         SimulationRunResult result,
-        IReadOnlyList<ComplianceResult> complianceResults)
+        IReadOnlyList<ComplianceResult> complianceResults,
+        IProgress<(int Step, int TotalSteps, string Message)>? progress = null,
+        CancellationToken cancellationToken = default)
     {
+        const int totalSteps = 7;
         using var workbook = new XLWorkbook();
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((1, totalSteps, "Özet raporu hazırlanıyor..."));
         AddSummarySheet(workbook, result);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((2, totalSteps, "DC kesici kayıtları hazırlanıyor..."));
         AddBreakerTripsSheet(workbook, result);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((3, totalSteps, "Zaman serisi sayfası yazılıyor..."));
         AddTimeSeriesSheet(workbook, result);
-        AddTrainSheet(workbook, result);
-        AddSubstationSheet(workbook, result);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((4, totalSteps, "Tren verileri yazılıyor..."));
+        AddTrainSheet(workbook, result, cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((5, totalSteps, "Trafo merkezleri yazılıyor..."));
+        AddSubstationSheet(workbook, result, cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((6, totalSteps, "Standart değerlendirmeleri yazılıyor..."));
         AddStandardsSheet(workbook, complianceResults);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report((7, totalSteps, "Excel dosyası diske kaydediliyor..."));
         workbook.SaveAs(filePath);
     }
 
@@ -181,152 +206,216 @@ public sealed class ExcelReportExporter
         FormatSheet(sheet);
     }
 
-    private static void AddTrainSheet(XLWorkbook workbook, SimulationRunResult result)
+    private static void AddTrainSheet(XLWorkbook workbook, SimulationRunResult result, CancellationToken cancellationToken)
     {
         var sheet = workbook.Worksheets.Add("Trenler");
         sheet.TabColor = XLColor.FromHtml("#2563EB");
 
-        var entries = result.Snapshots.SelectMany(snapshot => snapshot.Trains.Select(train =>
-            (Second: snapshot.Second, Train: train))).ToArray();
-
-        var rows = entries.Select(entry => new[]
+        int totalRows = 0;
+        for (int i = 0; i < result.Snapshots.Count; i++)
         {
-            entry.Second.ToString(),
-            entry.Train.TrainName,
-            entry.Train.Line,
-            entry.Train.Direction,
-            entry.Train.PositionM.ToString("0.0"),
-            entry.Train.SpeedKmh.ToString("0.0"),
-            entry.Train.AccelerationMps2.ToString("0.00"),
-            entry.Train.MechanicalBrakeEffortKn.ToString("0.0"),
-            entry.Train.PowerKw.ToString("0.0"),
-            Math.Abs(entry.Train.CurrentA) < 0.05 ? "0.0" : entry.Train.CurrentA.ToString("0.0"),
-            entry.Train.VoltageV.ToString("0.0"),
-            entry.Train.TractionPowerKw.ToString("0.0"),
-            Math.Abs(entry.Train.TractionCurrentA) < 0.05 ? "0.0" : entry.Train.TractionCurrentA.ToString("0.0"),
-            entry.Train.PassengerCount.ToString(),
-            entry.Train.State,
-            entry.Train.NearestSubstation,
-            entry.Train.LimitStatus
-        }).ToArray();
+            totalRows += result.Snapshots[i].Trains.Count;
+        }
 
-        WriteTable(sheet, 1, 1,
-            new[]
-            {
-                "Saniye",
-                "Tren Adı",
-                "Hat",
-                "Yön",
-                "Konum [m]",
-                "Hız [km/h]",
-                "İvme [m/s²]",
-                "Mekanik Fren [kN]",
-                "Pantograf Gücü [kW]",
-                "Pantograf Akımı [A]",
-                "Katener Gerilimi [V]",
-                "Motor Gücü [kW]",
-                "Motor Akımı [A]",
-                "Yolcu Sayısı",
-                "İşletim Durumu",
-                "En Yakın TM",
-                "Standart Limit Durumu"
-            },
-            rows);
-
-        for (int index = 0; index < entries.Length; index++)
+        var rows = new string[totalRows][];
+        var highlightIndices = new List<(int RowIndex, bool IsOutOfSpec)>();
+        int idx = 0;
+        for (int s = 0; s < result.Snapshots.Count; s++)
         {
-            if (entries[index].Train.IsOutOfSpec)
+            if ((s & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var snapshot = result.Snapshots[s];
+            string secStr = snapshot.Second.ToString();
+            var trains = snapshot.Trains;
+            for (int t = 0; t < trains.Count; t++)
             {
-                sheet.Row(index + 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FECACA");
-                sheet.Row(index + 2).Style.Font.FontColor = XLColor.FromHtml("#7F1D1D");
+                var train = trains[t];
+                rows[idx] = new[]
+                {
+                    secStr,
+                    train.TrainName,
+                    train.Line,
+                    train.Direction,
+                    train.PositionM.ToString("0.0"),
+                    train.SpeedKmh.ToString("0.0"),
+                    train.AccelerationMps2.ToString("0.00"),
+                    train.MechanicalBrakeEffortKn.ToString("0.0"),
+                    train.PowerKw.ToString("0.0"),
+                    Math.Abs(train.CurrentA) < 0.05 ? "0.0" : train.CurrentA.ToString("0.0"),
+                    train.VoltageV.ToString("0.0"),
+                    train.TractionPowerKw.ToString("0.0"),
+                    Math.Abs(train.TractionCurrentA) < 0.05 ? "0.0" : train.TractionCurrentA.ToString("0.0"),
+                    train.PassengerCount.ToString(),
+                    train.State,
+                    train.NearestSubstation,
+                    train.LimitStatus
+                };
+
+                if (train.IsOutOfSpec)
+                {
+                    highlightIndices.Add((idx, true));
+                }
+                else if (train.NeedsLimitReview)
+                {
+                    highlightIndices.Add((idx, false));
+                }
+
+                idx++;
             }
-            else if (entries[index].Train.NeedsLimitReview)
+        }
+
+        var headers = new[]
+        {
+            "Saniye",
+            "Tren Adı",
+            "Hat",
+            "Yön",
+            "Konum [m]",
+            "Hız [km/h]",
+            "İvme [m/s²]",
+            "Mekanik Fren [kN]",
+            "Pantograf Gücü [kW]",
+            "Pantograf Akımı [A]",
+            "Katener Gerilimi [V]",
+            "Motor Gücü [kW]",
+            "Motor Akımı [A]",
+            "Yolcu Sayısı",
+            "İşletim Durumu",
+            "En Yakın TM",
+            "Standart Limit Durumu"
+        };
+
+        WriteTable(sheet, 1, 1, headers, rows);
+
+        int colCount = headers.Length;
+        foreach (var (rowIndex, isOutOfSpec) in highlightIndices)
+        {
+            var rowRange = sheet.Range(rowIndex + 2, 1, rowIndex + 2, colCount);
+            if (isOutOfSpec)
             {
-                sheet.Row(index + 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF3C7");
-                sheet.Row(index + 2).Style.Font.FontColor = XLColor.FromHtml("#78350F");
+                rowRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FECACA");
+                rowRange.Style.Font.FontColor = XLColor.FromHtml("#7F1D1D");
+            }
+            else
+            {
+                rowRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF3C7");
+                rowRange.Style.Font.FontColor = XLColor.FromHtml("#78350F");
             }
         }
 
         FormatSheet(sheet);
     }
 
-    private static void AddSubstationSheet(XLWorkbook workbook, SimulationRunResult result)
+    private static void AddSubstationSheet(XLWorkbook workbook, SimulationRunResult result, CancellationToken cancellationToken)
     {
         var sheet = workbook.Worksheets.Add("Trafo_Merkezleri");
         sheet.TabColor = XLColor.FromHtml("#7C3AED");
 
-        var entries = result.Snapshots.SelectMany(snapshot => snapshot.Substations.Select(substation =>
-            (Second: snapshot.Second, Substation: substation))).ToArray();
-
-        var rows = entries.Select(entry => new[]
+        int totalRows = 0;
+        for (int i = 0; i < result.Snapshots.Count; i++)
         {
-            entry.Second.ToString(),
-            entry.Substation.Name,
-            entry.Substation.PowerKw.ToString("0.0"),
-            Math.Abs(entry.Substation.CurrentA) < 0.05 ? "0.0" : entry.Substation.CurrentA.ToString("0.0"),
-            entry.Substation.VoltageV.ToString("0.0"),
-            entry.Substation.RectifierPowerKw.ToString("0.0"),
-            Math.Abs(entry.Substation.RectifierCurrentA) < 0.05 ? "0.0" : entry.Substation.RectifierCurrentA.ToString("0.0"),
-            entry.Substation.BridgeRectifierPowerKw.ToString("0.0"),
-            Math.Abs(entry.Substation.BridgeRectifierCurrentA) < 0.05 ? "0.0" : entry.Substation.BridgeRectifierCurrentA.ToString("0.0"),
-            entry.Substation.DcRippleFrequencyHz.ToString("0.0"),
-            entry.Substation.RegenerativeDcPowerKw.ToString("0.0"),
-            entry.Substation.AcInputPowerKw.ToString("0.0"),
-            entry.Substation.AcApparentPowerKva.ToString("0.0"),
-            Math.Abs(entry.Substation.AcInputCurrentA) < 0.05 ? "0.0" : entry.Substation.AcInputCurrentA.ToString("0.0"),
-            entry.Substation.LoadPercent.ToString("0.0"),
-            entry.Substation.TransformerLoadPercent.ToString("0.0"),
-            entry.Substation.FedTrainCount.ToString(),
-            entry.Substation.State,
-            entry.Substation.LimitStatus,
-            entry.Substation.DcBreakerOpen ? "AÇIK (TRIP)" : "KAPALI (NORMAL)",
-            entry.Substation.BreakerTripReason
-        }).ToArray();
+            totalRows += result.Snapshots[i].Substations.Count;
+        }
 
-        WriteTable(sheet, 1, 1,
-            new[]
-            {
-                "Saniye",
-                "Trafo Merkezi",
-                "Net DC Güç [kW]",
-                "Net DC Akım [A]",
-                "DC Bara Gerilimi [V]",
-                "Doğrultucu DC Güç [kW]",
-                "Doğrultucu DC Akım [A]",
-                "Köprü Başı Güç [kW]",
-                "Köprü Başı Akım [A]",
-                "12-Pulse Ripple [Hz]",
-                "Rejeneratif DC Güç [kW]",
-                "AC Giriş Gücü [kW]",
-                "AC Görünür Güç [kVA]",
-                "AC Giriş Akımı [A]",
-                "Doğrultucu Yükü [%]",
-                "Trafo Yükü [%]",
-                "Beslenen Tren",
-                "İşletme Durumu",
-                "Güvenlik Durumu",
-                "DC Kesici Durumu",
-                "Kesici Açma Nedeni"
-            },
-            rows);
-
-        for (int index = 0; index < entries.Length; index++)
+        var rows = new string[totalRows][];
+        var highlightIndices = new List<(int RowIndex, byte Severity)>();
+        int idx = 0;
+        for (int s = 0; s < result.Snapshots.Count; s++)
         {
-            if (entries[index].Substation.DcBreakerOpen)
+            if ((s & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var snapshot = result.Snapshots[s];
+            string secStr = snapshot.Second.ToString();
+            var substations = snapshot.Substations;
+            for (int t = 0; t < substations.Count; t++)
             {
-                sheet.Row(index + 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEE2E2");
-                sheet.Row(index + 2).Style.Font.FontColor = XLColor.FromHtml("#991B1B");
-                sheet.Row(index + 2).Style.Font.Bold = true;
+                var substation = substations[t];
+                rows[idx] = new[]
+                {
+                    secStr,
+                    substation.Name,
+                    substation.PowerKw.ToString("0.0"),
+                    Math.Abs(substation.CurrentA) < 0.05 ? "0.0" : substation.CurrentA.ToString("0.0"),
+                    substation.VoltageV.ToString("0.0"),
+                    substation.RectifierPowerKw.ToString("0.0"),
+                    Math.Abs(substation.RectifierCurrentA) < 0.05 ? "0.0" : substation.RectifierCurrentA.ToString("0.0"),
+                    substation.BridgeRectifierPowerKw.ToString("0.0"),
+                    Math.Abs(substation.BridgeRectifierCurrentA) < 0.05 ? "0.0" : substation.BridgeRectifierCurrentA.ToString("0.0"),
+                    substation.DcRippleFrequencyHz.ToString("0.0"),
+                    substation.RegenerativeDcPowerKw.ToString("0.0"),
+                    substation.AcInputPowerKw.ToString("0.0"),
+                    substation.AcApparentPowerKva.ToString("0.0"),
+                    Math.Abs(substation.AcInputCurrentA) < 0.05 ? "0.0" : substation.AcInputCurrentA.ToString("0.0"),
+                    substation.LoadPercent.ToString("0.0"),
+                    substation.TransformerLoadPercent.ToString("0.0"),
+                    substation.FedTrainCount.ToString(),
+                    substation.State,
+                    substation.LimitStatus,
+                    substation.DcBreakerOpen ? "AÇIK (TRIP)" : "KAPALI (NORMAL)",
+                    substation.BreakerTripReason
+                };
+
+                if (substation.DcBreakerOpen)
+                {
+                    highlightIndices.Add((idx, 3));
+                }
+                else if (substation.IsOutOfSpec)
+                {
+                    highlightIndices.Add((idx, 2));
+                }
+                else if (substation.NeedsLimitReview)
+                {
+                    highlightIndices.Add((idx, 1));
+                }
+
+                idx++;
             }
-            else if (entries[index].Substation.IsOutOfSpec)
+        }
+
+        var headers = new[]
+        {
+            "Saniye",
+            "Trafo Merkezi",
+            "Net DC Güç [kW]",
+            "Net DC Akım [A]",
+            "DC Bara Gerilimi [V]",
+            "Doğrultucu DC Güç [kW]",
+            "Doğrultucu DC Akım [A]",
+            "Köprü Başı Güç [kW]",
+            "Köprü Başı Akım [A]",
+            "12-Pulse Ripple [Hz]",
+            "Rejeneratif DC Güç [kW]",
+            "AC Giriş Gücü [kW]",
+            "AC Görünür Güç [kVA]",
+            "AC Giriş Akımı [A]",
+            "Doğrultucu Yükü [%]",
+            "Trafo Yükü [%]",
+            "Beslenen Tren",
+            "İşletme Durumu",
+            "Güvenlik Durumu",
+            "DC Kesici Durumu",
+            "Kesici Açma Nedeni"
+        };
+
+        WriteTable(sheet, 1, 1, headers, rows);
+
+        int colCount = headers.Length;
+        foreach (var (rowIndex, severity) in highlightIndices)
+        {
+            var rowRange = sheet.Range(rowIndex + 2, 1, rowIndex + 2, colCount);
+            if (severity == 3)
             {
-                sheet.Row(index + 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FECACA");
-                sheet.Row(index + 2).Style.Font.FontColor = XLColor.FromHtml("#7F1D1D");
+                rowRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FEE2E2");
+                rowRange.Style.Font.FontColor = XLColor.FromHtml("#991B1B");
+                rowRange.Style.Font.Bold = true;
             }
-            else if (entries[index].Substation.NeedsLimitReview)
+            else if (severity == 2)
             {
-                sheet.Row(index + 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF3C7");
-                sheet.Row(index + 2).Style.Font.FontColor = XLColor.FromHtml("#78350F");
+                rowRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FECACA");
+                rowRange.Style.Font.FontColor = XLColor.FromHtml("#7F1D1D");
+            }
+            else
+            {
+                rowRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF3C7");
+                rowRange.Style.Font.FontColor = XLColor.FromHtml("#78350F");
             }
         }
 
@@ -398,50 +487,37 @@ public sealed class ExcelReportExporter
         IReadOnlyList<string[]> rows,
         string headerBgColor = "#1E3A8A")
     {
+        sheet.RowHeight = 20;
+        int lastColumn = column + headers.Count - 1;
+
         for (int index = 0; index < headers.Count; index++)
         {
-            var cell = sheet.Cell(row, column + index);
-            cell.Value = headers[index];
-            cell.Style.Font.Bold = true;
-            cell.Style.Font.FontSize = 10.5;
-            cell.Style.Font.FontColor = XLColor.White;
-            cell.Style.Fill.BackgroundColor = XLColor.FromHtml(headerBgColor);
-            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-            cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+            sheet.Cell(row, column + index).Value = headers[index];
         }
+
+        var headerRange = sheet.Range(row, column, row, lastColumn);
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Font.FontSize = 10.5;
+        headerRange.Style.Font.FontColor = XLColor.White;
+        headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml(headerBgColor);
+        headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        headerRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        headerRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
         sheet.Row(row).Height = 26;
 
-        for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
-        {
-            var isAlternate = rowIndex % 2 == 1;
-            var currentY = row + rowIndex + 1;
-            sheet.Row(currentY).Height = 20;
-
-            for (int columnIndex = 0; columnIndex < rows[rowIndex].Length; columnIndex++)
-            {
-                var cell = sheet.Cell(currentY, column + columnIndex);
-                string textVal = rows[rowIndex][columnIndex];
-                cell.Value = textVal;
-                cell.Style.Font.FontSize = 10;
-                cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-
-                if (isAlternate)
-                {
-                    cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F8FAFC");
-                }
-
-                cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#E2E8F0");
-            }
-        }
-
-        var lastRow = row + rows.Count;
-        var lastColumn = column + headers.Count - 1;
         if (rows.Count > 0)
         {
-            sheet.Range(row, column, lastRow, lastColumn).CreateTable();
+            sheet.Cell(row + 1, column).InsertData(rows);
+
+            int lastRow = row + rows.Count;
+            var dataRange = sheet.Range(row + 1, column, lastRow, lastColumn);
+            dataRange.Style.Font.FontSize = 10;
+            dataRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+
+            var table = sheet.Range(row, column, lastRow, lastColumn).CreateTable();
+            table.Theme = XLTableTheme.TableStyleLight9;
+            table.ShowRowStripes = true;
         }
     }
 
@@ -449,7 +525,7 @@ public sealed class ExcelReportExporter
     {
         sheet.ShowGridLines = true;
         sheet.SheetView.FreezeRows(1);
-        sheet.Columns().AdjustToContents();
+        sheet.Columns().AdjustToContents(1, 200);
         foreach (var col in sheet.ColumnsUsed())
         {
             if (col.Width < 12)

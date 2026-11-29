@@ -37,9 +37,9 @@
     "SeferAraligiHeadwaySaniye": 90,
     "MinimumTrenMesafesiMetre": 400,
     "IlkTrenBaslangicKonumuMetre": 0,
-    "En50122MinGerilim": 1000,
-    "En50122NominalGerilim": 1500,
-    "En50122MaksGerilim": 1800
+    "En50163MinGerilim": 1000,
+    "En50163NominalGerilim": 1500,
+    "En50163MaksGerilim": 1800
   },
   "HatEgimleri": [
     {
