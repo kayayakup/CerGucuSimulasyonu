@@ -30,6 +30,7 @@ public sealed class WordReportExporter
         AddParagraph(body, $"Senaryo Analizi: {result.Scenario.Name}", "Heading1", fontSizePt: 15, bold: true, colorHex: "1E40AF");
         AddParagraph(body, result.Scenario.Description, fontSizePt: 10.5, italic: true, colorHex: "475569");
         AddParagraph(body, $"Toplam Simülasyon Süresi: {result.DurationSeconds} s | Kayıt Noktası: {result.Snapshots.Count} adet | Analiz Tarihi: {DateTime.Now:dd.MM.yyyy HH:mm}", fontSizePt: 9.5, colorHex: "64748B");
+        AddParagraph(body, $"Simülasyon Başlangıç Saati: {result.StartedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}", fontSizePt: 9.5, colorHex: "64748B");
 
         // 1. DC KESİCİ AÇMA VE HAT KORUMA KAYITLARI (Öncelikli Bölüm)
         AddParagraph(body, "1. DC Kesici Açma ve Hat Koruma Kayıtları", "Heading1", fontSizePt: 14, bold: true, colorHex: "1E3A8A");

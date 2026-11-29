@@ -1586,7 +1586,7 @@ namespace CerGucuSimulasyonu
                     };
                     if (MessageBox.Show(
                             $"“{itemName}” silinsin mi?",
-                            "Öğeyi sil (" + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ")",
+                            "Öğeyi sil (" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + ")",
                             MessageBoxButton.YesNo,
                             MessageBoxImage.Warning) == MessageBoxResult.Yes)
                     {

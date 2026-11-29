@@ -57,6 +57,7 @@ public sealed class ExcelReportExporter
 
         var rows = new[]
         {
+            new[] { "Simülasyon Başlangıç Saati", result.StartedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") },
             new[] { "Simülasyon Süresi [s]", result.DurationSeconds.ToString() },
             new[] { "Kayıt Noktası Sayısı", result.Snapshots.Count.ToString() },
             new[] { "Maksimum Cer Gücü [kW]", result.MaximumTractionPowerKw.ToString("0.0") },

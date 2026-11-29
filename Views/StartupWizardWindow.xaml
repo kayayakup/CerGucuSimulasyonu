@@ -181,6 +181,10 @@
                                     <TextBlock Text="Nominal Katener Gerilimi (V):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
                                     <TextBox x:Name="TxtNominalGerilim" Width="100" HorizontalAlignment="Right" Text="1620"/>
                                 </Grid>
+                                <Grid Margin="0,4">
+                                    <TextBlock Text="Maksimum DC Gerilim (V):" VerticalAlignment="Center" Foreground="#CBD5E1"/>
+                                    <TextBox x:Name="TxtMaksDcGerilim" Width="100" HorizontalAlignment="Right" Text="1800"/>
+                                </Grid>
                             </StackPanel>
                         </Border>
 
