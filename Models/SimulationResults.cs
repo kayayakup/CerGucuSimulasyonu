@@ -89,7 +89,8 @@ public sealed record BreakerTripEvent(
     string TripReason,
     double CurrentA,
     double VoltageV,
-    string LimitThreshold);
+    string LimitThreshold,
+    string TrainStatesSummary = "");
 
 public sealed class SimulationRunResult
 {

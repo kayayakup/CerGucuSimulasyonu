@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -21,6 +22,31 @@ namespace CerGucuSimulasyonu.ViewModels
         [ObservableProperty]
         private SimulationData _data = new();
         private RailwaySimulationEngine _engine = null!;
+
+        partial void OnDataChanged(SimulationData? oldValue, SimulationData newValue)
+        {
+            if (oldValue?.Isletme is not null)
+            {
+                oldValue.Isletme.PropertyChanged -= OnIsletmePropertyChanged;
+            }
+
+            if (newValue?.Isletme is not null)
+            {
+                newValue.Isletme.PropertyChanged += OnIsletmePropertyChanged;
+            }
+        }
+
+        private void OnIsletmePropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(IsletmeParametreleri.SeferAraligiHeadwaySaniye))
+            {
+                RescheduleWaitingTrains();
+            }
+            else if (e.PropertyName == nameof(IsletmeParametreleri.ToplamTrenSayisi))
+            {
+                SyncTrainCountWithSetting();
+            }
+        }
 
         [ObservableProperty]
         private string _activeToolMode = "SELECT";
@@ -90,22 +116,23 @@ namespace CerGucuSimulasyonu.ViewModels
 
         [ObservableProperty]
         private double _simulationSpeed = 1.0;
-        private const double BaseSimulationUpdateSeconds = 0.2;
-        private const double MinimumTimerIntervalSeconds = 1.0 / 60.0;
-        private const double MaximumTimerIntervalSeconds = 0.2;
+        // Sabit timer aralığı: her 50 ms'de (20 fps) bir Tick atar.
+        // dt = BaseSimulationUpdateSeconds * SimulationSpeed şeklinde hesaplanır;
+        // böylece SimulationSpeed arttıkça trenler gerçekten daha hızlı hareket eder.
+        private const double BaseSimulationUpdateSeconds = 0.05;
+        private const double FixedTimerIntervalSeconds = 0.05; // 20 fps, sabit
 
         partial void OnSimulationSpeedChanged(double value)
         {
             double boundedSpeed = double.IsFinite(value)
-                ? Math.Clamp(value, 0.1, 50.0)
+                ? Math.Clamp(value, 0.1, 100.0)
                 : 1.0;
             if (value != boundedSpeed)
             {
                 SimulationSpeed = boundedSpeed;
                 return;
             }
-
-            UpdateSimulationTimerInterval();
+            // Timer aralığı artık sabit; SimulationSpeed değişince timer yeniden ayarlamaya gerek yok.
         }
 
         [ObservableProperty]
@@ -166,6 +193,7 @@ namespace CerGucuSimulasyonu.ViewModels
 
         public MainViewModel()
         {
+            Data.Isletme.PropertyChanged += OnIsletmePropertyChanged;
             SetupSimulationTimer();
             LoadInitialMockData();
             InitializeEngine();
@@ -199,9 +227,16 @@ namespace CerGucuSimulasyonu.ViewModels
                 BreakerAlerts.Add(evt);
             }
             HasBreakerAlerts = BreakerAlerts.Count > 0;
-            LatestBreakerAlertSummary = string.Join(
-                Environment.NewLine,
-                BreakerAlerts.Select(a => $"• {a.SubstationName} ({a.TimeFormatted}): {a.TripReason}"));
+            LatestBreakerAlertSummary = FormatBreakerAlerts(BreakerAlerts);
+        }
+
+        private static string FormatBreakerAlerts(IEnumerable<BreakerTripEvent> alerts)
+        {
+            return string.Join(
+                Environment.NewLine + Environment.NewLine,
+                alerts.Select(a => string.IsNullOrWhiteSpace(a.TrainStatesSummary)
+                    ? $"• {a.SubstationName} ({a.TimeFormatted}): {a.TripReason}"
+                    : $"• {a.SubstationName} ({a.TimeFormatted}): {a.TripReason}{Environment.NewLine}  🚆 Trenler: {a.TrainStatesSummary}"));
         }
 
         [RelayCommand]
@@ -222,9 +257,22 @@ namespace CerGucuSimulasyonu.ViewModels
             }
             HasBreakerAlerts = BreakerAlerts.Count > 0;
             LatestBreakerAlertSummary = BreakerAlerts.Count > 0
-                ? string.Join(Environment.NewLine, BreakerAlerts.Select(a => $"• {a.SubstationName} ({a.TimeFormatted}): {a.TripReason}"))
+                ? FormatBreakerAlerts(BreakerAlerts)
                 : "";
             StatusText = $"🔌 {substation.Ad} DC kesicisi kapatıldı ve trafo tekrar devreye alındı.";
+        }
+
+        public void SetSubstationOutOfService(TrafoMerkezi substation, bool outOfService)
+        {
+            if (outOfService)
+            {
+                _engine.OpenBreakerManually(substation.Ad);
+                StatusText = $"🔌 {substation.Ad} manuel olarak devre dışı (kapalı) konumuna getirildi.";
+            }
+            else
+            {
+                RecloseBreaker(substation);
+            }
         }
 
         public void ResetEngineForUpdatedParameters()
@@ -359,7 +407,11 @@ namespace CerGucuSimulasyonu.ViewModels
         private void BeginRecording()
         {
             ClearBreakerAlerts();
-            _simulationRecorder.Start(_activeScenario);
+            double headway = Data.Isletme.SeferAraligiHeadwaySaniye > 0
+                ? Data.Isletme.SeferAraligiHeadwaySaniye
+                : 90.0;
+            var currentScenario = _activeScenario with { HeadwaySeconds = headway };
+            _simulationRecorder.Start(currentScenario);
             _simulationRecorder.CaptureIfDue(Data, _elapsedSimTime.TotalSeconds);
             LastRunResult = null;
             ComplianceResults = Array.Empty<ComplianceResult>();
@@ -370,22 +422,19 @@ namespace CerGucuSimulasyonu.ViewModels
         {
             _simTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(CalculateSimulationTimerIntervalSeconds())
+                Interval = TimeSpan.FromSeconds(FixedTimerIntervalSeconds)
             };
             _simTimer.Tick += SimTimer_Tick;
         }
 
-        private double CalculateSimulationTimerIntervalSeconds() =>
-            Math.Clamp(
-                BaseSimulationUpdateSeconds / SimulationSpeed,
-                MinimumTimerIntervalSeconds,
-                MaximumTimerIntervalSeconds);
+        private double CalculateSimulationTimerIntervalSeconds() => FixedTimerIntervalSeconds;
 
         private void UpdateSimulationTimerInterval()
         {
+            // Timer aralığı artık sabit; bu metot geriye dönük uyumluluk için tutuldu.
             if (_simTimer is not null)
             {
-                _simTimer.Interval = TimeSpan.FromSeconds(CalculateSimulationTimerIntervalSeconds());
+                _simTimer.Interval = TimeSpan.FromSeconds(FixedTimerIntervalSeconds);
             }
         }
 
@@ -795,9 +844,19 @@ namespace CerGucuSimulasyonu.ViewModels
                 SelectedSnapshot = null;
                 SelectedReportSecond = 0;
 
-                LoadInitialMockData();
+                if (Data.Istasyonlar.Count > 0 && Data.TrafoMerkezleri.Count > 0)
+                {
+                    ResetInfrastructureState();
+                    StartTrainsAtDepot();
+                }
+                else
+                {
+                    LoadInitialMockData();
+                }
+
                 InitializeEngine();
                 BeginRecording();
+                UpdateUiMetricsAndCharts();
                 if (wasRunning)
                 {
                     IsResetting = false;
@@ -815,9 +874,163 @@ namespace CerGucuSimulasyonu.ViewModels
             }
         }
 
+        public void ApplyWizardConfiguration()
+        {
+            _simTimer?.Stop();
+            IsSimulationRunning = false;
+
+            _elapsedSimTime = TimeSpan.Zero;
+            SimulationTimeString = "00:00:00";
+
+            PowerChart?.Clear();
+            VoltageChart?.Clear();
+            SelectedTrainSpeedChart?.Clear();
+            TrafoLoadChart?.Clear();
+            _lastLiveChartSampleUtc = DateTime.MinValue;
+
+            LastRunResult = null;
+            ComplianceResults = Array.Empty<ComplianceResult>();
+            ScenarioResults = Array.Empty<SimulationRunResult>();
+            SelectedSnapshot = null;
+            SelectedReportSecond = 0;
+
+            ResetInfrastructureState();
+            InitializeEngine();
+            BeginRecording();
+            OnPropertyChanged(nameof(Data));
+            if (Data.Trenler.Count > 0)
+            {
+                SelectedItem = Data.Trenler[0];
+            }
+            UpdateUiMetricsAndCharts();
+
+            double headway = Data.Isletme.SeferAraligiHeadwaySaniye > 0
+                ? Data.Isletme.SeferAraligiHeadwaySaniye
+                : 90.0;
+            StatusText = $"⚙️ Parametreler güncellendi. Toplam {Data.Trenler.Count} tren, Sefer aralığı: {headway:0.#} sn.";
+        }
+
+        private void ResetInfrastructureState()
+        {
+            double nominalVoltage = Data.CerKatener.YuksuzDcBaraGerilimi > 0
+                ? Data.CerKatener.YuksuzDcBaraGerilimi
+                : 1620.0;
+            foreach (var sub in Data.TrafoMerkezleri)
+            {
+                sub.AnlikGucKw = 0;
+                sub.AnlikAkimA = 0;
+                sub.YuklenmeYuzdesi = 0;
+                sub.TrafoYuklenmeYuzdesi = 0;
+                sub.AnlikGerilimV = nominalVoltage;
+                sub.DcKesiciAcik = false;
+                sub.DcKesiciAcmaNedeni = "";
+                sub.DcKesiciAcmaZamaniS = 0;
+                sub.Durum = "NORMAL";
+                sub.BeslenenTrenSayisi = 0;
+                sub.IsOutOfSpec = false;
+                sub.NeedsLimitReview = false;
+                sub.LimitStatus = "Normal";
+            }
+
+            foreach (var sec in Data.KatenerSeksiyonlari)
+            {
+                sec.AnlikToplamGucKw = 0;
+                sec.AnlikToplamAkimA = 0;
+                sec.OrtalamaGerilimV = nominalVoltage;
+                sec.AktifTrenSayisi = 0;
+            }
+        }
+
+        private void RescheduleWaitingTrains()
+        {
+            if (Data?.Trenler is null || Data.Trenler.Count == 0)
+            {
+                return;
+            }
+
+            double headway = Data.Isletme.SeferAraligiHeadwaySaniye;
+            if (!double.IsFinite(headway) || headway <= 0)
+            {
+                return;
+            }
+
+            var waitingTrains = Data.Trenler
+                .Where(t => !t.IsDispatched)
+                .OrderBy(t => t.DispatchTimeSeconds)
+                .ThenBy(t => t.Id)
+                .ToList();
+
+            if (waitingTrains.Count == 0)
+            {
+                return;
+            }
+
+            bool anyDispatched = Data.Trenler.Any(t => t.IsDispatched);
+            double simNow = _elapsedSimTime.TotalSeconds;
+            double baseTime = anyDispatched
+                ? Math.Max(simNow, _engine?.LastDispatchTimeSeconds ?? simNow)
+                : simNow;
+
+            for (int i = 0; i < waitingTrains.Count; i++)
+            {
+                double offset = anyDispatched ? (i + 1) * headway : i * headway;
+                waitingTrains[i].DispatchTimeSeconds = baseTime + offset;
+                double remaining = Math.Max(0, waitingTrains[i].DispatchTimeSeconds - simNow);
+                waitingTrains[i].Durum = $"SEFER BEKLİYOR (~{remaining:0} sn)";
+            }
+
+            StatusText = $"⏱️ Sefer aralığı (headway) {headway:0.#} sn olarak güncellendi; bekleyen {waitingTrains.Count} tren yeniden planlandı.";
+        }
+
+        private void SyncTrainCountWithSetting()
+        {
+            if (Data?.Trenler is null || IsSimulationRunning)
+            {
+                return;
+            }
+
+            int targetCount = Math.Clamp(Data.Isletme.ToplamTrenSayisi, 1, 20);
+            double headway = Data.Isletme.SeferAraligiHeadwaySaniye > 0
+                ? Data.Isletme.SeferAraligiHeadwaySaniye
+                : 90.0;
+
+            while (Data.Trenler.Count > targetCount)
+            {
+                Data.Trenler.RemoveAt(Data.Trenler.Count - 1);
+            }
+
+            double startPos = Data.Trenler.Count > 0
+                ? Data.Trenler[0].Konum
+                : Data.Isletme.IlkTrenBaslangicKonumuMetre;
+            string hatTipi = Data.Trenler.Count > 0 ? Data.Trenler[0].HatTipi : "H1";
+            string yon = Data.Trenler.Count > 0 ? Data.Trenler[0].Yon : "ileri";
+
+            while (Data.Trenler.Count < targetCount)
+            {
+                int index = Data.Trenler.Count;
+                double dispatchTime = _elapsedSimTime.TotalSeconds + index * headway;
+                Data.Trenler.Add(new TrenKonumu
+                {
+                    Id = index + 1,
+                    TrenAdi = $"Tren {index + 1:00}",
+                    Konum = startPos,
+                    HatTipi = hatTipi,
+                    Yon = yon,
+                    AnlikHiz = 0,
+                    IsDispatched = index == 0 && _elapsedSimTime == TimeSpan.Zero,
+                    DispatchTimeSeconds = dispatchTime,
+                    Durum = $"SEFER BEKLİYOR (~{Math.Max(0, dispatchTime - _elapsedSimTime.TotalSeconds):0} sn)"
+                });
+            }
+
+            RescheduleWaitingTrains();
+        }
+
         private void SimTimer_Tick(object? sender, EventArgs e)
         {
-            double dt = (_simTimer?.Interval.TotalSeconds ?? BaseSimulationUpdateSeconds) * SimulationSpeed;
+            // dt = sabit timer aralığı × SimulationSpeed çarpanı.
+            // SimulationSpeed büyüdükçe her Tick'te daha fazla simülasyon süresi geçer → trenler hızlanır.
+            double dt = BaseSimulationUpdateSeconds * SimulationSpeed;
             _elapsedSimTime = _elapsedSimTime.Add(TimeSpan.FromSeconds(dt));
             SimulationTimeString = FormatSimulationTime(_elapsedSimTime);
 
@@ -952,7 +1165,8 @@ namespace CerGucuSimulasyonu.ViewModels
         public void GenerateRandomTrains()
         {
             Data.Trenler.Clear();
-            int trainCount = _rand.Next(5, 8);
+            // ToplamTrenSayisi ayarına göre; geçersizse en az 2, en fazla 20 tren
+            int trainCount = Math.Clamp(Data.Isletme.ToplamTrenSayisi, 2, 20);
             double depotPosition = GetDepotStartPosition();
             double headwaySeconds = Data.Isletme.SeferAraligiHeadwaySaniye > 0
                 ? Data.Isletme.SeferAraligiHeadwaySaniye
@@ -1035,9 +1249,18 @@ namespace CerGucuSimulasyonu.ViewModels
                 train.HatTipi = "H2";
                 train.Yon = "geri";
                 train.AnlikHiz = 0;
+                train.Ivme = 0;
                 train.IsDispatched = false;
                 train.DispatchTimeSeconds = _elapsedSimTime.TotalSeconds + i * headwaySeconds;
                 train.Durum = "DEPO SAHASINDA - SEFER BEKLİYOR";
+                train.IsletimDurumu = "SEFER BEKLİYOR";
+                train.LimitStatus = "SEFER BEKLİYOR";
+                train.IsOutOfSpec = false;
+                train.NeedsLimitReview = false;
+                train.IstasyonBeklemeSayaci = 0;
+                train.ToplamTuketilenEnerjiKwh = 0;
+                train.ToplamRejeneratifEnerjiKwh = 0;
+                train.KatEdilenMesafeKm = 0;
                 train.CekilenGucKw = 0;
                 train.CekilenAkimA = 0;
                 train.AnlikPantografGucuKw = 0;

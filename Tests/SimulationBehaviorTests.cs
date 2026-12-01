@@ -269,4 +269,55 @@ public sealed class SimulationBehaviorTests
         Assert.Equal("Test İstasyonu", trip.StationName);
         Assert.Contains("Sürekli Aşırı Akım Koruması", trip.TripReason);
     }
+
+    [Fact]
+    public void EngineRespectsConfiguredHeadwayOnDispatchAndDepotTurnaround()
+    {
+        var data = new SimulationData { HatUzunlugu = 1000 };
+        data.Isletme.SeferAraligiHeadwaySaniye = 300;
+        data.Trenler.Add(new TrenKonumu
+        {
+            Id = 1,
+            TrenAdi = "Tren 01",
+            Konum = 0,
+            HatTipi = "H1",
+            Yon = "ileri",
+            IsDispatched = true,
+            DispatchTimeSeconds = 0
+        });
+        data.Trenler.Add(new TrenKonumu
+        {
+            Id = 2,
+            TrenAdi = "Tren 02",
+            Konum = 0,
+            HatTipi = "H1",
+            Yon = "ileri",
+            IsDispatched = false,
+            DispatchTimeSeconds = 300
+        });
+
+        var engine = new RailwaySimulationEngine(data);
+
+        // 299. saniyede Tren 02 hala beklemede olmalı
+        for (int i = 0; i < 299; i++)
+        {
+            engine.AdvanceOneStep(1.0);
+        }
+        Assert.False(data.Trenler[1].IsDispatched);
+
+        // 300. saniyede Tren 02 sefere çıkmalı
+        engine.AdvanceOneStep(1.0);
+        Assert.True(data.Trenler[1].IsDispatched);
+        Assert.Equal(300, engine.LastDispatchTimeSeconds, 1);
+
+        // Tren 01 depo ucuna (1000 m) ulaştığında son çıkış + 300s (600s) sonrasına planlanmalı
+        data.Trenler[0].Yon = "ileri";
+        data.Trenler[0].HatTipi = "H1";
+        data.Trenler[0].Konum = 999.5;
+        data.Trenler[0].AnlikHiz = 72;
+        engine.AdvanceOneStep(0.1);
+
+        Assert.False(data.Trenler[0].IsDispatched);
+        Assert.True(data.Trenler[0].DispatchTimeSeconds >= 600);
+    }
 }

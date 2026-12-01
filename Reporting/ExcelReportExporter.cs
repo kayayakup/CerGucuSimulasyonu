@@ -135,7 +135,8 @@ public sealed class ExcelReportExporter
             "Nasıl / Neden Açıldı (Koruma Türü)",
             "Açma Anındaki Akım [A]",
             "Bara Gerilimi [V]",
-            "Aşılan Koruma Sınırı"
+            "Aşılan Koruma Sınırı",
+            "Tren Konumları ve İşletim Durumları"
         };
 
         var rows = result.BreakerTrips.Select(trip => new[]
@@ -150,7 +151,8 @@ public sealed class ExcelReportExporter
             trip.TripReason,
             trip.CurrentA.ToString("0.0"),
             trip.VoltageV.ToString("0.0"),
-            trip.LimitThreshold
+            trip.LimitThreshold,
+            trip.TrainStatesSummary
         }).ToArray();
 
         WriteTable(sheet, 3, 1, headers, rows, headerBgColor: "#DC2626");

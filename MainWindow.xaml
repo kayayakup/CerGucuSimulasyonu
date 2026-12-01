@@ -563,7 +563,9 @@
                                     ToolTip="Uyarı bandını gizle"/>
                             <StackPanel>
                                 <TextBlock Text="🚨 DC KESİCİ AÇILDI — HAT KORUMA UYARISI" Foreground="#FEF2F2" FontWeight="Bold" FontSize="13.5"/>
-                                <TextBlock Text="{Binding LatestBreakerAlertSummary}" Foreground="#FECACA" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,4,0,0"/>
+                                <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
+                                    <TextBlock Text="{Binding LatestBreakerAlertSummary}" Foreground="#FECACA" FontSize="12.5" TextWrapping="Wrap" LineHeight="19"/>
+                                </ScrollViewer>
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -1964,6 +1966,37 @@
                                                 <Border Background="#2A1215" BorderBrush="#991B1B" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
                                                     <TextBlock Text="Not: Belirlenen koruma sınırları veya süreleri aşıldığında DC kesici açılır ve ilgili trafo merkezinin beslemesi kesilerek uyarı verilir. Hat yükü kalan aktif merkezlere aktarılır."
                                                                Foreground="#FCA5A5" FontSize="12.5" TextWrapping="Wrap" LineHeight="19"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- İŞLETME & SEFER PARAMETRELERİ -->
+                                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,0,0,14">
+                                            <StackPanel>
+                                                <TextBlock Text="⏱️  İŞLETME &amp; SEFER PARAMETRELERİ" FontWeight="Bold" FontSize="14.5" Foreground="#38BDF8" Margin="0,0,0,12"/>
+
+                                                <Border Style="{StaticResource RowStripeStyle}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Sefer Aralığı / Headway (sn)" Style="{StaticResource ParamLabelStyle}"/>
+                                                        <TextBox Grid.Column="1" Text="{Binding Data.Isletme.SeferAraligiHeadwaySaniye, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ParamTextBoxStyle}"/>
+                                                    </Grid>
+                                                </Border>
+
+                                                <Border Style="{StaticResource RowDividerStyle}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Toplam Tren Sayısı" Style="{StaticResource ParamLabelStyle}"/>
+                                                        <TextBox Grid.Column="1" Text="{Binding Data.Isletme.ToplamTrenSayisi, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ParamTextBoxStyle}"/>
+                                                    </Grid>
+                                                </Border>
+
+                                                <Border Style="{StaticResource RowStripeStyle}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Min. Tren Güvenlik Mesafesi (m)" Style="{StaticResource ParamLabelStyle}"/>
+                                                        <TextBox Grid.Column="1" Text="{Binding Data.Isletme.MinimumTrenMesafesiMetre, Converter={StaticResource FlexibleDoubleConverter}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ParamTextBoxStyle}"/>
+                                                    </Grid>
                                                 </Border>
                                             </StackPanel>
                                         </Border>

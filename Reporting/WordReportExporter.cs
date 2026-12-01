@@ -150,7 +150,8 @@ public sealed class WordReportExporter
                 "Nasıl / Neden Açıldı (Koruma Türü)",
                 "Açma Akımı [A]",
                 "Bara Gerilimi [V]",
-                "Aşılan Sınır"
+                "Aşılan Sınır",
+                "Tren Konumları ve İşletim Durumları"
             };
 
             var tripRows = result.BreakerTrips.Select(trip => new[]
@@ -162,7 +163,8 @@ public sealed class WordReportExporter
                 trip.TripReason,
                 $"{trip.CurrentA:0.0} A",
                 $"{trip.VoltageV:0.0} V",
-                trip.LimitThreshold
+                trip.LimitThreshold,
+                trip.TrainStatesSummary
             }).ToArray();
 
             AddTable(body, tripHeaders, tripRows, headerBgColor: "DC2626", highlightRows: true);

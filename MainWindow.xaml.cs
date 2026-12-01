@@ -2610,6 +2610,15 @@ namespace CerGucuSimulasyonu
                     AddField("Trafo Adı", tm.Ad, v => tm.Ad = v);
                     AddField("Direnç (mΩ)", tm.Direnc.ToString(), v => { if (TryParseNumber(v, out var d)) tm.Direnc = d; });
                     AddField("Konum H1 (m)", tm.DilasKonumuH1.ToString(), v => { if (TryParseNumber(v, out var d)) { tm.DilasKonumuH1 = d; tm.DilasKonumuH2 = d; } });
+                    AddChoice(
+                        "Trafo Durumu",
+                        tm.DcKesiciAcik ? "Kapalı (Devre Dışı)" : "Açık (Devrede)",
+                        new[] { "Açık (Devrede)", "Kapalı (Devre Dışı)" },
+                        value =>
+                        {
+                            bool shouldDisable = value.StartsWith("Kapalı", StringComparison.Ordinal);
+                            ViewModel.SetSubstationOutOfService(tm, shouldDisable);
+                        });
                     break;
                 case TrenKonumu tr:
                     AddField("Tren Adı", tr.TrenAdi, v => tr.TrenAdi = v);
@@ -2796,7 +2805,7 @@ namespace CerGucuSimulasyonu
             };
             if (wizard.ShowDialog() == true)
             {
-                ViewModel.StatusText = $"⚙️ Parametreler güncellendi. Toplam {ViewModel.Data.Trenler.Count} tren, Sefer aralığı: {ViewModel.Data.Isletme.SeferAraligiHeadwaySaniye}s.";
+                ViewModel.ApplyWizardConfiguration();
                 Redraw();
             }
         }

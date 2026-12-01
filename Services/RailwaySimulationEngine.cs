@@ -70,7 +70,10 @@ namespace CerGucuSimulasyonu.Services
         public event Action<BreakerTripEvent>? BreakerTripped;
 
         private double _simTotalElapsed = 0;
+        private double _lastDispatchTimeSeconds = 0;
         private const double MaximumElectricalStepSeconds = 0.05;
+
+        public double LastDispatchTimeSeconds => _lastDispatchTimeSeconds;
 
         public static double SafeRound(double value, int decimals = 1)
         {
@@ -81,6 +84,7 @@ namespace CerGucuSimulasyonu.Services
         public void ResetTime()
         {
             _simTotalElapsed = 0;
+            _lastDispatchTimeSeconds = 0;
             _over150PercentLoadSeconds.Clear();
             _over300PercentLoadSeconds.Clear();
             _dcBusVoltagesV.Clear();
@@ -120,6 +124,46 @@ namespace CerGucuSimulasyonu.Services
             substation.LimitStatus = "UYGUN";
         }
 
+        /// <summary>
+        /// Manually opens a substation DC breaker and takes the substation out of service.
+        /// </summary>
+        public void OpenBreakerManually(string substationName)
+        {
+            var substation = _data.TrafoMerkezleri.FirstOrDefault(
+                s => string.Equals(s.Ad, substationName, StringComparison.OrdinalIgnoreCase));
+            if (substation is null)
+            {
+                return;
+            }
+
+            _outOfServiceSubstations.Add(substation.Ad);
+            substation.DcKesiciAcik = true;
+            substation.DcKesiciAcmaNedeni = "Kullanıcı tarafından manuel olarak devre dışı bırakıldı.";
+            substation.DcKesiciAcmaZamaniS = SafeRound(_simTotalElapsed, 1);
+            substation.Durum = "DEVRE DIŞI";
+            substation.IsOutOfSpec = false;
+            substation.NeedsLimitReview = false;
+            substation.LimitStatus = "MANUEL DEVRE DIŞI";
+
+            substation.AnlikGucKw = 0;
+            substation.AnlikAkimA = 0;
+            substation.AnlikGerilimV = 0;
+            substation.BeslenenTrenSayisi = 0;
+            substation.AnlikDogrultucuGucKw = 0;
+            substation.AnlikDogrultucuAkimiA = 0;
+            substation.AnlikKopruDogrultucuGucuKw = 0;
+            substation.AnlikKopruDogrultucuAkimiA = 0;
+            substation.AnlikDcDalgalanmaFrekansiHz = 0;
+            substation.AnlikRejeneratifDcGucKw = 0;
+            substation.AnlikAcGucKw = 0;
+            substation.AnlikAcGorunurGucKva = 0;
+            substation.AnlikAcAkimiA = 0;
+            substation.TrafoYuklenmeYuzdesi = 0;
+            substation.AnlikDogrultucuKaybiKw = 0;
+            substation.AnlikTrafoKaybiKw = 0;
+            substation.YuklenmeYuzdesi = 0;
+        }
+
         public RailwaySimulationEngine(
             SimulationData data,
             IReadOnlySet<string>? outOfServiceSubstations = null)
@@ -128,6 +172,32 @@ namespace CerGucuSimulasyonu.Services
             _outOfServiceSubstations = outOfServiceSubstations != null
                 ? new HashSet<string>(outOfServiceSubstations, StringComparer.OrdinalIgnoreCase)
                 : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _lastDispatchTimeSeconds = _data.Trenler
+                .Where(t => t.IsDispatched)
+                .Select(t => t.DispatchTimeSeconds)
+                .DefaultIfEmpty(0)
+                .Max();
+        }
+
+        /// <summary>
+        /// Depo terminaline gelen tren için bir sonraki çıkış zamanını headway'e göre hesaplar.
+        /// Son gerçekleşen kalkış ve bekleyen trenlerin planlı çıkış zamanlarının üzerine headway ekler;
+        /// böylece her tren sefer aralığına uygun sıklıkta hattan çıkar.
+        /// </summary>
+        private double CalculateNextDepotDeparture(double simNow, SimulationData data)
+        {
+            double headway = data.Isletme?.SeferAraligiHeadwaySaniye > 0
+                ? data.Isletme.SeferAraligiHeadwaySaniye
+                : 90.0;
+
+            double latestPlannedDeparture = data.Trenler
+                .Where(t => !t.IsDispatched)
+                .Select(t => t.DispatchTimeSeconds)
+                .DefaultIfEmpty(double.NegativeInfinity)
+                .Max();
+
+            double referenceTime = Math.Max(_lastDispatchTimeSeconds, latestPlannedDeparture);
+            return Math.Max(simNow, referenceTime + headway);
         }
 
         /// <summary>
@@ -181,6 +251,7 @@ namespace CerGucuSimulasyonu.Services
                     if (_simTotalElapsed >= tren.DispatchTimeSeconds)
                     {
                         tren.IsDispatched = true;
+                        _lastDispatchTimeSeconds = _simTotalElapsed;
                         tren.Durum = "SEFERE BAŞLADI";
                         tren.YolcuSayisi = 120;
                     }
@@ -370,11 +441,15 @@ namespace CerGucuSimulasyonu.Services
                     tren.Konum += deltaDistance;
                     if (tren.Konum >= maxLine)
                     {
+                        // Depo terminaline ulaştı (Gebze ucu) → headway ile geri çıkış planla
                         tren.Konum = maxLine;
+                        tren.AnlikHiz = 0;
+                        tren.Ivme = 0;
+                        tren.IsDispatched = false;
+                        tren.DispatchTimeSeconds = CalculateNextDepotDeparture(_simTotalElapsed, _data);
                         tren.Yon = "geri";
                         tren.HatTipi = "H2";
-                        tren.AnlikHiz = 0;
-                        tren.IstasyonBeklemeSayaci = 8.0;
+                        tren.Durum = $"DEPO (SEFER BEKLİYOR ~{Math.Max(0, tren.DispatchTimeSeconds - _simTotalElapsed):0} sn)";
                     }
                 }
                 else
@@ -382,11 +457,13 @@ namespace CerGucuSimulasyonu.Services
                     tren.Konum -= deltaDistance;
                     if (tren.Konum <= 0)
                     {
+                        // Sahil terminaline ulaştı (Darıca ucu) → kısa dönüş süresi ile çıkış
                         tren.Konum = 0;
+                        tren.AnlikHiz = 0;
+                        tren.Ivme = 0;
+                        tren.IstasyonBeklemeSayaci = 10.0; // terminal dönüş bekleme (10 sn)
                         tren.Yon = "ileri";
                         tren.HatTipi = "H1";
-                        tren.AnlikHiz = 0;
-                        tren.IstasyonBeklemeSayaci = 8.0;
                     }
                 }
             }
@@ -858,6 +935,7 @@ namespace CerGucuSimulasyonu.Services
                     substation.YuklenmeYuzdesi = 0;
 
                     int currentSecond = (int)Math.Round(_simTotalElapsed);
+                    string trainStatesSummary = BuildTrainStatesSummary();
                     var tripEvent = new BreakerTripEvent(
                         SequenceNumber: _breakerTrips.Count + 1,
                         TimeSecond: currentSecond,
@@ -868,12 +946,30 @@ namespace CerGucuSimulasyonu.Services
                         TripReason: tripReason,
                         CurrentA: SafeRound(tripMeasuredCurrent, 1),
                         VoltageV: SafeRound(voltage, 1),
-                        LimitThreshold: limitDescription);
+                        LimitThreshold: limitDescription,
+                        TrainStatesSummary: trainStatesSummary);
 
                     _breakerTrips.Add(tripEvent);
                     BreakerTripped?.Invoke(tripEvent);
                 }
             }
+        }
+
+        private string BuildTrainStatesSummary()
+        {
+            if (_data.Trenler.Count == 0)
+            {
+                return "Hatta tren yok";
+            }
+
+            var parts = new string[_data.Trenler.Count];
+            for (int i = 0; i < _data.Trenler.Count; i++)
+            {
+                var t = _data.Trenler[i];
+                parts[i] = $"{t.TrenAdi} [{t.HatTipi}]: {t.Konum:0} m (KM {t.Konum / 1000.0:0.000}) - {t.IsletimDurumu} ({t.AnlikHiz:0.0} km/h)";
+            }
+
+            return string.Join(" | ", parts);
         }
 
         private void UpdateTrainLimitStatus(

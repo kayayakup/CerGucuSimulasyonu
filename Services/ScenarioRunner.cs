@@ -107,6 +107,8 @@ public sealed class ScenarioRunner
             throw new ArgumentOutOfRangeException(nameof(headwaySeconds));
         }
 
+        data.Isletme.SeferAraligiHeadwaySaniye = headwaySeconds;
+
         double lineLength = data.HatUzunlugu > 0 ? data.HatUzunlugu : 15394;
         double depotPosition = data.Istasyonlar
             .Where(station => station.Ad.Contains("depo", StringComparison.OrdinalIgnoreCase))
